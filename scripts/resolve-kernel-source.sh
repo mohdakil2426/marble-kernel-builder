@@ -47,7 +47,7 @@ config_fragments = " ".join(fragments)
 recommended_toolchain = preset.get("recommended_toolchain") or ""
 
 rom_family_norm = (rom_family or "").lower()
-if rom_family_norm == "los" or kernel_source in ("lineageos", "evolution-x", "aosp-pablo", "pa-gr"):
+if rom_family_norm == "los" or kernel_source in ("lineageos", "evolution-x", "aosp-pablo", "pa-gr", "pa-gr-vauxite"):
     package_family = "LOS"
 else:
     package_family = "MELT"

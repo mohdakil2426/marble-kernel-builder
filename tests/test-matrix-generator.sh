@@ -54,7 +54,24 @@ import json
 import sys
 data = json.loads(sys.argv[1])
 sources = [item["kernel_source"] for item in data["include"]]
-assert sources == ["melt", "lineageos", "evolution-x", "aosp-pablo", "pa-gr"]
+assert sources == ["melt", "lineageos", "evolution-x", "aosp-pablo", "pa-gr", "pa-gr-vauxite"]
+PY
+
+# Test legacy pa-gr vauxite selector
+vauxite_matrix="$(
+  BUILD_SOURCE_PA_GR_VAUXITE=true \
+  BUILD_NONE=true \
+  GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh
+)"
+"${PYTHON}" - "${vauxite_matrix}" <<'PY'
+import json
+import sys
+data = json.loads(sys.argv[1])
+assert len(data["include"]) == 1
+assert data["include"][0]["kernel_source"] == "pa-gr-vauxite"
+assert data["include"][0]["manager"] == "none"
 PY
 if BUILD_KERNELSU=true ENABLE_SUSFS=true GITHUB_OUTPUT=/dev/null \
   bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then

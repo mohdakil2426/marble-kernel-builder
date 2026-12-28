@@ -7,7 +7,7 @@ get_clidr_el1() as an error under -Werror (-Wuninitialized-const-pointer).
 get_clidr_el1() fills clidr.val; zero-init is a no-op for runtime and silences
 the diagnostic on older Android GKI trees that still use this pattern.
 
-Marble-local: pa-gr/android_kernel_xiaomi_sm8450 @ calcite only.
+Marble-local: pa-gr/android_kernel_xiaomi_sm8450 @ calcite + vauxite only.
 Remove when upstream includes an equivalent fix or reworks this path.
 
 ---

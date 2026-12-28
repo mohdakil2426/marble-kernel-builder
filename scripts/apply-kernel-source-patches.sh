@@ -58,7 +58,7 @@ if [[ ! -f "${series_file}" ]]; then
 fi
 
 mapfile -t patch_names < <(
-  grep -vE '^\s*(#|$)' "${series_file}" || true
+  grep -vE '^\s*(#|$)' "${series_file}" | tr -d '\r' || true
 )
 
 if [[ "${#patch_names[@]}" -eq 0 ]]; then

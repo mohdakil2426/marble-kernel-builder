@@ -148,7 +148,7 @@ grep -Fq 'concurrency:' "${wrapper}" || {
   exit 1
 }
 
-for preset in melt lineageos evolution_x aosp_pablo pa_gr; do
+for preset in melt lineageos evolution_x aosp_pablo pa_gr pa_gr_vauxite; do
   grep -Fq "build_source_${preset}:" "${matrix}" || {
     echo "FAIL: matrix workflow missing kernel source checkbox: build_source_${preset}" >&2
     exit 1
@@ -164,8 +164,13 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   exit 1
 }
 
-[[ -f patches/kernel-sources/pa-gr/calcite/series ]] || {
-  echo "FAIL: pa-gr calcite patch series missing" >&2
+[[ -f patches/kernel-sources/pa-gr/shared/series ]] || {
+  echo "FAIL: pa-gr shared patch series missing" >&2
+  exit 1
+}
+
+grep -Fq 'BUILD_SOURCE_PA_GR_VAUXITE: ${{ inputs.build_source_pa_gr_vauxite }}' "${matrix}" || {
+  echo "FAIL: matrix workflow does not wire the pa-gr vauxite checkbox to the generator" >&2
   exit 1
 }
 

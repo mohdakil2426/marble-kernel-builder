@@ -11,21 +11,24 @@ import json
 from pathlib import Path
 
 presets = json.loads(Path("config/kernel-sources.json").read_text(encoding="utf-8"))
-assert "pa-gr" in presets
-sp = presets["pa-gr"].get("source_patches") or {}
-assert sp.get("enabled") is True
-assert sp.get("dir") == "patches/kernel-sources/pa-gr/calcite"
-assert "calcite" in (sp.get("match_refs") or [])
+assert presets["pa-gr"]["default_ref"] == "calcite"
+assert presets["pa-gr-vauxite"]["default_ref"] == "vauxite"
+for name in ("pa-gr", "pa-gr-vauxite"):
+    sp = presets[name].get("source_patches") or {}
+    assert sp.get("enabled") is True, f"{name} source_patches must be enabled"
+    assert sp.get("dir") == "patches/kernel-sources/pa-gr/shared"
+    refs = sp.get("match_refs") or []
+    assert "calcite" in refs and "vauxite" in refs
 
-# Only pa-gr should have source_patches for now
+# Only the pa-gr presets should have source_patches for now
 for name, preset in presets.items():
-    if name == "pa-gr":
+    if name in ("pa-gr", "pa-gr-vauxite"):
         continue
     assert not preset.get("source_patches"), f"{name} must not declare source_patches yet"
 
-series = Path("patches/kernel-sources/pa-gr/calcite/series").read_text(encoding="utf-8")
+series = Path("patches/kernel-sources/pa-gr/shared/series").read_text(encoding="utf-8")
 assert "0001-kvm-arm64-init-clidr-for-clang22.patch" in series
-patch = Path("patches/kernel-sources/pa-gr/calcite/0001-kvm-arm64-init-clidr-for-clang22.patch")
+patch = Path("patches/kernel-sources/pa-gr/shared/0001-kvm-arm64-init-clidr-for-clang22.patch")
 assert patch.is_file()
 text = patch.read_text(encoding="utf-8")
 assert "struct sys_reg_desc clidr = {0}" in text
@@ -47,20 +50,25 @@ echo "${out}" | grep -qi 'noop\|No source-local' || {
   exit 1
 }
 
-# Ref mismatch for pa-gr
-out="$(
-  KERNEL_SOURCE=pa-gr SOURCE_REF=other-branch KERNEL_DIR="${tmp}/kernel-source" \
-    bash scripts/apply-kernel-source-patches.sh
-)"
-echo "${out}" | grep -qi 'Skipping\|ref' || {
-  echo "FAIL: pa-gr non-calcite ref should skip" >&2
-  echo "${out}" >&2
-  exit 1
-}
+# Ref mismatch skips for both pa-gr presets
+for preset in pa-gr pa-gr-vauxite; do
+  out="$(
+    KERNEL_SOURCE="${preset}" SOURCE_REF=other-branch KERNEL_DIR="${tmp}/kernel-source" \
+      bash scripts/apply-kernel-source-patches.sh
+  )"
+  echo "${out}" | grep -qi 'Skipping\|ref' || {
+    echo "FAIL: ${preset} non-matching ref should skip" >&2
+    echo "${out}" >&2
+    exit 1
+  }
+done
 
-# Apply on a mini tree that contains the target hunk
-mkdir -p "${tmp}/ks/arch/arm64/kvm"
-cat >"${tmp}/ks/arch/arm64/kvm/sys_regs.c" <<'C'
+# Apply on a mini tree for each preset + matching ref
+for pair in "pa-gr|calcite" "pa-gr-vauxite|vauxite"; do
+  IFS='|' read -r preset ref <<<"${pair}"
+  tree="${tmp}/ks-${preset}"
+  mkdir -p "${tree}/arch/arm64/kvm"
+  cat >"${tree}/arch/arm64/kvm/sys_regs.c" <<'C'
 void kvm_sys_reg_table_init(void)
 {
 	unsigned int i;
@@ -71,14 +79,15 @@ void kvm_sys_reg_table_init(void)
 }
 C
 
-KERNEL_SOURCE=pa-gr SOURCE_REF=calcite KERNEL_DIR="${tmp}/ks" \
-  bash scripts/apply-kernel-source-patches.sh >/dev/null
+  KERNEL_SOURCE="${preset}" SOURCE_REF="${ref}" KERNEL_DIR="${tree}" \
+    bash scripts/apply-kernel-source-patches.sh >/dev/null
 
-grep -q 'struct sys_reg_desc clidr = {0};' "${tmp}/ks/arch/arm64/kvm/sys_regs.c" || {
-  echo "FAIL: patch did not initialize clidr" >&2
-  cat "${tmp}/ks/arch/arm64/kvm/sys_regs.c" >&2
-  exit 1
-}
+  grep -q 'struct sys_reg_desc clidr = {0};' "${tree}/arch/arm64/kvm/sys_regs.c" || {
+    echo "FAIL: patch did not initialize clidr for ${preset}@${ref}" >&2
+    cat "${tree}/arch/arm64/kvm/sys_regs.c" >&2
+    exit 1
+  }
+done
 
 # Reject path: tree without matching hunk
 mkdir -p "${tmp}/ks2/arch/arm64/kvm"

@@ -98,7 +98,8 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
                 │                            ▼
                 │              ┌──────────────────────────────────┐
                 │              │ Remote kernel source (selected)  │
-                │              │ melt | lineageos | evo-x | aosp-pablo | pa-gr │
+                │              │ melt | lineageos | evo-x | aosp-pablo | pa-gr  │
+                │              │        (pa-gr = calcite / vauxite)        │
                 │              └──────────────────────────────────┘
                 │                            │
                 ▼                            ▼
@@ -276,8 +277,8 @@ Parallel matrix builds of different managers share the group key only when those
 
 | Input | Type | Default | Notes |
 |-------|------|---------|-------|
-| `build_source_melt` … `build_source_pa_gr` | boolean | `melt=true` | Select one or more kernel sources |
-| `build_source_all` | boolean | false | Build all 5 kernel sources at once |
+| `build_source_melt` … `build_source_pa_gr` / `build_source_pa_gr_vauxite` | boolean | `melt=true` | Select one or more kernel source presets |
+| `build_source_all` | boolean | false | Build all 6 source presets at once |
 | `source_ref` | string | empty | Override preset branch/tag/commit |
 | `build_none` … `build_resukisu` | boolean | false | Select one or more root managers |
 | `build_scope` | choice | `image-only` | `image-only` · `full` |
@@ -364,10 +365,11 @@ Strategy: `fail-fast: false` so one manager failure does not cancel siblings.
 | `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | `gki_fragments` | LOS |
 | `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | `gki_fragments` | LOS |
 | `pa-gr` | pa-gr | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
+| `pa-gr-vauxite` | pa-gr (vauxite) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` (legacy) | `gki_fragments` | LOS |
 
 LOS presets recommend **`llvm-22.1.8`** (armv9 march flags rejected by Android clang-12 / `clang-r416183b`).
 
-**pa-gr note:** default `calcite` (5.10.272) removed the in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply should no longer conflict, but treat the first CI run as a smoke test.
+**pa-gr note:** default `calcite` (5.10.272) removed the in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply should no longer conflict, but treat the first CI run as a smoke test. The legacy `pa-gr-vauxite` preset pins `vauxite` (5.10.245), which still carries in-tree KernelSU — expect manager-apply conflicts there and smoke-test it separately.
 
 ### 7.1.1 Source-local patches (optional, removable)
 
@@ -376,8 +378,8 @@ Some presets may declare `source_patches` in `kernel-sources.json`:
 ```json
 "source_patches": {
   "enabled": true,
-  "dir": "patches/kernel-sources/pa-gr/calcite",
-  "match_refs": ["calcite"]
+  "dir": "patches/kernel-sources/pa-gr/shared",
+  "match_refs": ["calcite", "vauxite"]
 }
 ```
 
@@ -389,7 +391,7 @@ Some presets may declare `source_patches` in `kernel-sources.json`:
 | Failure | `patch` reject → hard fail (forces remove/update when upstream already fixed) |
 | Other presets | No-op |
 
-**Current:** `pa-gr` @ `calcite` — Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
+**Current:** `pa-gr` @ `calcite` and `pa-gr-vauxite` @ `vauxite` — shared Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
 
 ### 7.2 Defconfig modes
 
@@ -715,7 +717,7 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 
 | Token | Values |
 |-------|--------|
-| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos / evolution-x / aosp-pablo / pa-gr) |
+| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos / evolution-x / aosp-pablo / pa-gr / pa-gr-vauxite) |
 | `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu` · `resukisu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |

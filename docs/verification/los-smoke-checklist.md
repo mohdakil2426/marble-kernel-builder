@@ -61,7 +61,9 @@ Do **not** claim LOS product readiness until device boot is recorded.
 
 **Expect ZIP:** `AK3_marble_LOS_pa-gr_ksunext-..._susfs-v2.2.0_rN.zip`
 
-**Risk:** `calcite` removed the in-tree KernelSU (`drivers/kernelsu`), so manager apply should be clean; the source-local Clang 22 KVM patch still applies. Treat the first green/fail as CI signal only.
+**Risk:** `calcite` removed the in-tree KernelSU (`drivers/kernelsu`), so manager apply should be clean; the shared Clang 22 KVM patch still applies. Treat the first green/fail as CI signal only.
+
+**Legacy `pa-gr-vauxite` preset:** select `kernel_source=pa-gr-vauxite` (or tick `build_source_pa_gr_vauxite`) to build branch `vauxite` (5.10.245). It still carries in-tree KernelSU, so manager apply may conflict — smoke-test separately. **Expect ZIP:** `AK3_marble_LOS_pa-gr-vauxite_ksunext-..._susfs-v2.2.0_rN.zip`. The shared Clang 22 KVM patch applies to both `calcite` and `vauxite`.
 
 ```text
 run: (paste)
