@@ -16,12 +16,12 @@ promote=.github/workflows/promote-release.yml
 required_core_patterns=(
   'workflow_call:'
   'contents: read'
-  'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0'
+  'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
   'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
-  'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a'
-  'actions/attest@281a49d4cbb0a72c9575a50d18f6deb515a11deb'
+  'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+  'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
   'persist-credentials: false'
   'git clone --filter=blob:none --no-checkout --depth=1'
   'sparse-checkout set "${ANDROID_CLANG_VERSION}"'
@@ -326,7 +326,7 @@ grep -Fq 'bash scripts/generate-build-matrix.sh' .github/workflows/build-matrix.
   exit 1
 }
 
-grep -Fq 'actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0' \
+grep -Fq 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1' \
   .github/workflows/build-matrix.yml || {
   echo "FAIL: matrix setup checkout is not pinned" >&2
   exit 1
@@ -357,7 +357,7 @@ grep -Fq 'marble-matrix-summary-r${{ github.run_number }}' .github/workflows/bui
   exit 1
 }
 
-grep -Fq 'actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a' .github/workflows/build-matrix.yml || {
+grep -Fq 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9' .github/workflows/build-matrix.yml || {
   echo "FAIL: matrix summary upload must use the pinned upload-artifact action" >&2
   exit 1
 }
