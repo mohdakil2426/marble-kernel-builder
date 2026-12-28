@@ -325,8 +325,13 @@ if ! grep -Eq 'LTO: \$\{\{ inputs\.lto \}\}|inputs\.lto' "${core}"; then
   exit 1
 fi
 
-if ! grep -Eq 'Setup swap|swap-size-gb' "${core}"; then
-  echo "FAIL: build-core must set up swap for LTO builds" >&2
+if ! grep -Fq 'Setup swap for LTO' "${core}" || ! grep -Fq 'swap_file="/swapfile"' "${core}"; then
+  echo "FAIL: build-core must set up explicit /swapfile swap for LTO builds" >&2
+  exit 1
+fi
+
+if grep -Fq 'pierotofy/set-swap-space' "${core}"; then
+  echo "FAIL: build-core must not use pierotofy/set-swap-space (breaks /dev/zram0 on AWS runners)" >&2
   exit 1
 fi
 

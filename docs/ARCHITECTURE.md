@@ -465,7 +465,7 @@ Each matrix entry runs **one** `build-core` job (`timeout-minutes: 120`, `ubuntu
 | Validate | `validate-inputs.sh` (managers, SUSFS, LTO, source shape) |
 | Checkout kernel | Into `kernel-source/` (`fetch-depth: 1`) |
 | Disk cleanup | Aggressive when LTO ≠ none or free space &lt; 40 GiB (dotnet/android/ghc/boost/swift) |
-| Swap | **16 GiB** if `lto != none` (`pierotofy/set-swap-space`) |
+| Swap | **16 GiB** `/swapfile` if `lto != none` (inline step with `dd` fallback; leaves `/dev/zram0` intact on AWS runners) |
 | apt deps | `ccache`, `clang`, `lld`, `bc`, `bison`, `flex`, `jq`, … |
 
 ### Stage B — Toolchain
