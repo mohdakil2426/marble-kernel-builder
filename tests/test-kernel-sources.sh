@@ -36,6 +36,7 @@ assert_contains "${out}" "KERNEL_SOURCE_AUTHOR=Melt"
 # LOS multi-fragment presets
 for preset_repo in \
   "lineageos|LineageOS/android_kernel_xiaomi_sm8450|lineage-23.2|LineageOS" \
+  "lineageos-24.0|LineageOS/android_kernel_xiaomi_sm8450|lineage-24.0|LineageOS" \
   "evolution-x|Evolution-X-Devices/kernel_xiaomi_sm8450|cnb|Evolution-X" \
   "aosp-pablo|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
   "pa-gr|pa-gr/android_kernel_xiaomi_sm8450|calcite|pa-gr" \
@@ -92,6 +93,11 @@ assert_name \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0
+
+assert_name \
+  'AK3_marble_LOS_lineageos-24.0_noroot_r9.zip' \
+  KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los \
+  MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
   'AK3_marble_LOS_evolution-x_noroot_r9.zip' \

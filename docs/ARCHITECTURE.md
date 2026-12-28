@@ -99,7 +99,7 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
                 │              ┌──────────────────────────────────┐
                 │              │ Remote kernel source (selected)  │
                 │              │ melt | lineageos | evo-x | aosp-pablo | pa-gr  │
-                │              │        (pa-gr = calcite / vauxite)        │
+                │              │ (lineageos = 23.2/24.0 · pa-gr = calcite/vauxite)│
                 │              └──────────────────────────────────┘
                 │                            │
                 ▼                            ▼
@@ -277,9 +277,10 @@ Parallel matrix builds of different managers share the group key only when those
 
 | Input | Type | Default | Notes |
 |-------|------|---------|-------|
-| `build_source_melt` … `build_source_aosp_pablo` | boolean | all false | Select one or more kernel source presets |
+| `build_source_melt` · `build_source_evolution_x` · `build_source_aosp_pablo` | boolean | all false | Select one or more kernel source presets |
+| `build_source_lineageos_branch` | choice | `none` | LineageOS branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_pa_gr_branch` | choice | `none` | pa-gr branch: `none` · `calcite` · `vauxite` · `both` |
-| `build_source_all` | boolean | false | Build all 6 source presets at once |
+| `build_source_all` | boolean | false | Build all 7 source presets at once |
 | `ui_separator_manager_fake_button` | boolean | false | Visual separator only; ignored by generator |
 | `source_ref` | string | empty | Override preset branch/tag/commit |
 | `build_none` … `build_resukisu` | boolean | false | Select one or more root managers |
@@ -365,6 +366,7 @@ Strategy: `fail-fast: false` so one manager failure does not cancel siblings.
 |----|---------|------|-------------|----------------|------------|
 | `melt` | Melt | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | `single` → `marble_defconfig` | HyperOS |
 | `lineageos` | LineageOS | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | `gki_fragments` | LOS |
+| `lineageos-24.0` | LineageOS (24.0) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | `gki_fragments` | LOS |
 | `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | `gki_fragments` | LOS |
 | `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | `gki_fragments` | LOS |
 | `pa-gr` | pa-gr | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
@@ -435,7 +437,7 @@ Optional workflow `source_ref` overrides the preset default branch/tag/commit.
 | Preset family | Supported ROM messaging |
 |---------------|-------------------------|
 | Melt | Stock HyperOS-oriented |
-| LOS three | LineageOS-based custom ROMs only |
+| LOS family | LineageOS-based custom ROMs only |
 
 ZIP names (locked multi-kernel format):
 
@@ -720,7 +722,7 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 
 | Token | Values |
 |-------|--------|
-| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos / evolution-x / aosp-pablo / pa-gr / pa-gr-vauxite) |
+| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos / lineageos-24.0 / evolution-x / aosp-pablo / pa-gr / pa-gr-vauxite) |
 | `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu` · `resukisu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |

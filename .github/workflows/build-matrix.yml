@@ -7,10 +7,15 @@ on:
         description: "src. Melt · melt-rebase · HyperOS"
         type: boolean
         default: false
-      build_source_lineageos:
-        description: "src. LineageOS · lineage-23.2 · LOS"
-        type: boolean
-        default: false
+      build_source_lineageos_branch:
+        description: "src. LineageOS · branch (none = skip)"
+        type: choice
+        default: none
+        options:
+          - none
+          - lineage-23.2
+          - lineage-24.0
+          - both
       build_source_evolution_x:
         description: "src. Evolution-X · cnb · LOS"
         type: boolean
@@ -29,7 +34,7 @@ on:
           - vauxite
           - both
       build_source_all:
-        description: "src. ALL · 6 presets"
+        description: "src. ALL · 7 presets"
         type: boolean
         default: false
       # ── Root Managers ──
@@ -157,7 +162,7 @@ jobs:
         env:
           BUILD_SOURCE_ALL: ${{ inputs.build_source_all }}
           BUILD_SOURCE_MELT: ${{ inputs.build_source_melt }}
-          BUILD_SOURCE_LINEAGEOS: ${{ inputs.build_source_lineageos }}
+          BUILD_SOURCE_LINEAGEOS_BRANCH: ${{ inputs.build_source_lineageos_branch }}
           BUILD_SOURCE_EVOLUTION_X: ${{ inputs.build_source_evolution_x }}
           BUILD_SOURCE_AOSP_PABLO: ${{ inputs.build_source_aosp_pablo }}
           BUILD_SOURCE_PA_GR_BRANCH: ${{ inputs.build_source_pa_gr_branch }}

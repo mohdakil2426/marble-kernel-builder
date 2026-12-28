@@ -28,7 +28,26 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble), lineage-23.2 branch (5.10.269). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+  },
+  "lineageos-24.0": {
+    "display": "LineageOS (24.0)",
+    "author": "LineageOS",
+    "repo": "LineageOS/android_kernel_xiaomi_sm8450",
+    "default_ref": "lineage-24.0",
+    "rom_label": "LineageOS",
+    "rom_family": "los",
+    "rom_support": "LineageOS and LOS-based custom ROMs only",
+    "defconfig_mode": "gki_fragments",
+    "base_defconfig": "gki_defconfig",
+    "config_fragments": [
+      "vendor/waipio_GKI.config",
+      "vendor/xiaomi_GKI.config",
+      "vendor/marble_GKI.config",
+      "vendor/debugfs.config"
+    ],
+    "recommended_toolchain": "llvm-22.1.8",
+    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble), lineage-24.0 branch (5.10.276). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
   "evolution-x": {
     "display": "Evolution-X",

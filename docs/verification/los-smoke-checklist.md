@@ -6,7 +6,7 @@ Workflow: **Build Marble Kernel**
 
 | Input | Value |
 |-------|--------|
-| `build_source_lineageos` | `true` (all other `src.` checkboxes off; pa-gr branch `none`) |
+| `build_source_lineageos_branch` | `lineage-23.2` (all other `src.` checkboxes off; pa-gr branch `none`) |
 | `toolchain` | `auto` (resolves to `llvm-22.1.8`) |
 | `lto` | `thin` |
 | `build_scope` | `image-only` |
@@ -19,6 +19,8 @@ Workflow: **Build Marble Kernel**
 - Green build job
 - ZIP name like `AK3_marble_LOS_lineageos_ksunext-..._susfs-v2.2.0_rN.zip`
 - Text-only banner inside the ZIP with Family `LOS`
+
+**`lineage-24.0` branch:** select `build_source_lineageos_branch=lineage-24.0` (or `both` to build `lineage-23.2` too) to build branch `lineage-24.0` (5.10.276, same GKI fragments). **Expect ZIP:** `AK3_marble_LOS_lineageos-24.0_ksunext-..._susfs-v2.2.0_rN.zip`.
 
 Record run URL:
 

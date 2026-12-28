@@ -6,7 +6,7 @@
 
 <p>
   <em>Pick a kernel source. Pick your root manager. Press run.</em><br/>
-  <sub>Five upstream trees &middot; six source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
+  <sub>Five upstream trees &middot; seven source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
 </p>
 
 <p>
@@ -75,7 +75,7 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 
 | | Capability |
 |:---:|---|
-| 🧬 | **6 source presets** — one dropdown: Melt (HyperOS), LineageOS, Evolution-X, aosp-pablo, pa-gr (calcite), pa-gr (vauxite, legacy) |
+| 🧬 | **7 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo, pa-gr (calcite / vauxite, legacy) |
 | 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU Ultra, ReSukiSU, or clean no-root |
 | 🛡️ | **Optional SUSFS** — pinned `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
@@ -113,12 +113,13 @@ Run it. When the job is green, download the artifact and flash the `.zip`.
 
 ## 🧬 Kernel sources
 
-Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (pa-gr via its branch dropdown); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
+Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (LineageOS and pa-gr via their branch dropdowns); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
 
 | Preset | Upstream tree | Default ref | Defconfig | ROM family |
 |---|---|---|---|---|
 | **`melt`** | [`mohdakil2426/android_kernel_xiaomi_marble`](https://github.com/mohdakil2426/android_kernel_xiaomi_marble) | `melt-rebase` | `marble_defconfig` | 🟢 Stock **HyperOS** |
 | **`lineageos`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`lineageos-24.0`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-24.0` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`pa-gr`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
@@ -258,11 +259,11 @@ flowchart LR
 | Input | Default | Description |
 |---|---|---|
 | `build_source_melt` | `false` | src. Melt · melt-rebase · HyperOS |
-| `build_source_lineageos` | `false` | src. LineageOS · lineage-23.2 · LOS |
+| `build_source_lineageos_branch` | `none` | src. LineageOS · branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
 | `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
 | `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
-| `build_source_all` | `false` | src. ALL · 6 presets |
+| `build_source_all` | `false` | src. ALL · 7 presets |
 | `ui_separator_manager_fake_button` | `false` | Visual separator only — ignored by the build |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
@@ -339,7 +340,7 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
            │        │        │                              └ omitted when SUSFS is off
            │        │        └ manager id, or "noroot" for a baseline build
            │        └ preset id
-           └ MELT (melt) or LOS (lineageos · evolution-x · aosp-pablo · pa-gr · pa-gr-vauxite)
+           └ MELT (melt) or LOS (lineageos · lineageos-24.0 · evolution-x · aosp-pablo · pa-gr · pa-gr-vauxite)
 ```
 
 ```text

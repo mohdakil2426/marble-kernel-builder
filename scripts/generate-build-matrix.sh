@@ -19,10 +19,26 @@ build_all_sources = os.environ.get("BUILD_SOURCE_ALL", "false") == "true"
 
 source_flags = [
     ("melt", os.environ.get("BUILD_SOURCE_MELT", "false")),
-    ("lineageos", os.environ.get("BUILD_SOURCE_LINEAGEOS", "false")),
+]
+
+lineageos_branch = os.environ.get("BUILD_SOURCE_LINEAGEOS_BRANCH", "none").strip() or "none"
+if lineageos_branch == "lineage-23.2":
+    source_flags.append(("lineageos", "true"))
+elif lineageos_branch == "lineage-24.0":
+    source_flags.append(("lineageos-24.0", "true"))
+elif lineageos_branch == "both":
+    source_flags.extend((("lineageos", "true"), ("lineageos-24.0", "true")))
+elif lineageos_branch != "none":
+    print(
+        f"::error::Invalid BUILD_SOURCE_LINEAGEOS_BRANCH='{lineageos_branch}' (expected none, lineage-23.2, lineage-24.0, or both).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+source_flags.extend([
     ("evolution-x", os.environ.get("BUILD_SOURCE_EVOLUTION_X", "false")),
     ("aosp-pablo", os.environ.get("BUILD_SOURCE_AOSP_PABLO", "false")),
-]
+])
 
 pa_gr_branch = os.environ.get("BUILD_SOURCE_PA_GR_BRANCH", "none").strip() or "none"
 if pa_gr_branch == "calcite":
@@ -45,7 +61,7 @@ else:
 
 if not selected_sources:
     print(
-        "::error::No kernel sources selected. Tick at least one src. checkbox or select a pa-gr branch.",
+        "::error::No kernel sources selected. Tick at least one src. checkbox or select a lineageos/pa-gr branch.",
         file=sys.stderr,
     )
     sys.exit(1)
