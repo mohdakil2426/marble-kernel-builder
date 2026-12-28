@@ -263,12 +263,14 @@ flowchart LR
 | `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
 | `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | `false` | src. ALL · 6 presets |
+| `ui_separator_manager` | `false` | Visual separator only — ignored by the build |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
 | `build_kernelsu` | `false` | KernelSU (no SUSFS) |
 | `build_kernelsu_next` | `false` | KernelSU-Next |
 | `build_sukisu_ultra` | `false` | SukiSU Ultra |
 | `build_resukisu` | `false` | ReSukiSU |
+| `ui_separator_config` | `false` | Visual separator only — ignored by the build |
 | `enable_susfs` | `false` | Applies to KSU-Next, SukiSU Ultra, ReSukiSU |
 | `susfs_version` | `latest` | `latest` · `v2.2.0` · `v2.1.0` · `custom` |
 | `susfs_ref` | *(empty)* | Branch/tag/commit — only with `custom` |

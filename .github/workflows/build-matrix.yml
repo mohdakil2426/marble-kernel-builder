@@ -33,6 +33,10 @@ on:
         type: boolean
         default: false
       # ── Root Managers ──
+      ui_separator_manager:
+        description: "━━━━━━━━ 👑 MANAGER ━━━━━━━━"
+        type: boolean
+        default: false
       build_none:
         description: "Manager: Baseline (No Root)"
         type: boolean
@@ -55,6 +59,10 @@ on:
         default: false
 
       # ── Configuration & Features ──
+      ui_separator_config:
+        description: "━━━━━━━━ ⚙️ CONFIG & FEATURES ━━━━━━━━"
+        type: boolean
+        default: false
       enable_susfs:
         description: "Enable SUSFS (applies to KSUNext, SukiSU Ultra, ReSukiSU)"
         type: boolean

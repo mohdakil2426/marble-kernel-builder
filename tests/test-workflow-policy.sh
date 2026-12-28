@@ -176,6 +176,16 @@ grep -Fq 'build_source_all:' "${matrix}" || {
   echo "FAIL: matrix workflow missing build_source_all checkbox" >&2
   exit 1
 }
+for separator in manager config; do
+  grep -Fq "ui_separator_${separator}:" "${matrix}" || {
+    echo "FAIL: matrix workflow missing UI separator input: ui_separator_${separator}" >&2
+    exit 1
+  }
+done
+if grep -Eq 'inputs\.ui_separator_|UI_SEPARATOR_' "${matrix}"; then
+  echo "FAIL: UI separator dummy inputs must not be wired into the build" >&2
+  exit 1
+fi
 
 grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   echo "FAIL: build-core does not apply optional kernel source-local patches" >&2
