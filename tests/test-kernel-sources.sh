@@ -89,43 +89,43 @@ assert_name() {
 }
 
 assert_name \
-  'AK3_marble_LOS_lineageos-23.2_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los \
+  'AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0
 
 assert_name \
-  'AK3_marble_LOS_lineageos-24.0_noroot_r9.zip' \
-  KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los \
+  'AK3_marble_LOS_lineageos-24.0_kver-5.10.276_noroot_r9.zip' \
+  KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los KERNEL_VERSION=5.10.276 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_evolution-x_noroot_r9.zip' \
-  KERNEL_SOURCE=evolution-x ROM_FAMILY=los \
+  'AK3_marble_LOS_evolution-x_kver-5.10.269_noroot_r9.zip' \
+  KERNEL_SOURCE=evolution-x ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo-16_resukisu-v4.1.0-code34990_r9.zip' \
-  KERNEL_SOURCE=aosp-pablo-16 ROM_FAMILY=los \
+  'AK3_marble_LOS_aosp-pablo-16_kver-5.10.260_resukisu-v4.1.0-code34990_r9.zip' \
+  KERNEL_SOURCE=aosp-pablo-16 ROM_FAMILY=los KERNEL_VERSION=5.10.260 \
   MANAGER=resukisu ENABLE_SUSFS=false \
   manager_build_version_name=v4.1.0 manager_build_version_code=34990
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo-17_noroot_r9.zip' \
-  KERNEL_SOURCE=aosp-pablo-17 ROM_FAMILY=los \
+  'AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_noroot_r9.zip' \
+  KERNEL_SOURCE=aosp-pablo-17 ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_pa-gr-calcite_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=pa-gr-calcite ROM_FAMILY=los \
+  'AK3_marble_LOS_pa-gr-calcite_kver-5.10.272_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  KERNEL_SOURCE=pa-gr-calcite ROM_FAMILY=los KERNEL_VERSION=5.10.272 \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0
 
 assert_name \
-  'AK3_marble_LOS_pa-gr-vauxite_noroot_r9.zip' \
-  KERNEL_SOURCE=pa-gr-vauxite ROM_FAMILY=los \
+  'AK3_marble_LOS_pa-gr-vauxite_kver-5.10.245_noroot_r9.zip' \
+  KERNEL_SOURCE=pa-gr-vauxite ROM_FAMILY=los KERNEL_VERSION=5.10.245 \
   MANAGER=none ENABLE_SUSFS=false
 
 echo "Kernel source preset tests passed"

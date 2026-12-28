@@ -343,7 +343,7 @@ Each build job uploads `marble-flash-<label>-<scope>-r<run>` (30-day retention, 
 
 ```text
 marble-flash-ksunext-susfs-image-only-r121/
-├─ AK3_marble_MELT_melt_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+├─ AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
 ├─ …zip.sha256                 # checksum
 ├─ build-info.txt              # every resolved commit + workflow metadata
 ├─ build-info.json             # same, machine-readable
@@ -355,20 +355,22 @@ marble-flash-ksunext-susfs-image-only-r121/
 **Naming scheme**
 
 ```text
-AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
-           ▲        ▲        ▲                              ▲          ▲
-           │        │        │                              │          └ run number
-           │        │        │                              └ omitted when SUSFS is off
-           │        │        └ manager id, or "noroot" for a baseline build
+AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+           ▲        ▲        ▲            ▲                              ▲          ▲
+           │        │        │            │                              │          └ run number
+           │        │        │            │                              └ omitted when SUSFS is off
+           │        │        │            └ manager id, or "noroot" for a baseline build
+           │        │        └ kernel version from Makefile (omitted if unavailable)
            │        └ preset id
            └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo-16 · aosp-pablo-17 · pa-gr-calcite · pa-gr-vauxite)
 ```
 
 ```text
-AK3_marble_MELT_melt_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_evolution-x_sukisu-v4.1.3-code40813_susfs-v2.2.0_r122.zip
-AK3_marble_LOS_aosp-pablo-17_resukisu-v4.1.0-code34990_r123.zip
-AK3_marble_MELT_melt_noroot_r124.zip
+AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_LOS_evolution-x_kver-5.10.269_sukisu-v4.1.3-code40813_susfs-v2.2.0_r122.zip
+AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_resukisu-v4.1.0-code34990_r123.zip
+AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 ```
 
 > [!NOTE]

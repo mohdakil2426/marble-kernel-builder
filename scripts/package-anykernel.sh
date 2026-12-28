@@ -4,6 +4,7 @@ set -euo pipefail
 _caller_source="${KERNEL_SOURCE:-}"
 _caller_rom="${ROM_FAMILY:-}"
 _caller_pkg="${PACKAGE_FAMILY:-}"
+_caller_kver="${KERNEL_VERSION:-}"
 
 source config/marble.env
 
@@ -18,6 +19,7 @@ fi
 
 KERNEL_SOURCE="${_caller_source:-${KERNEL_SOURCE:-melt}}"
 ROM_FAMILY="${_caller_rom:-${ROM_FAMILY:-}}"
+KERNEL_VERSION="${_caller_kver:-${KERNEL_VERSION:-}}"
 KERNEL_DIR="${KERNEL_DIR:-kernel-source}"
 release_dir="${KERNEL_DIR}/${RELEASE_DIR}"
 MANAGER="${MANAGER:-none}"
@@ -77,9 +79,34 @@ if [[ "${ENABLE_SUSFS}" == "true" ]]; then
   susfs_segment="_susfs-${susfs_ver}"
 fi
 
+resolve_kernel_version() {
+  if [[ -n "${KERNEL_VERSION:-}" ]]; then
+    sanitize_token "${KERNEL_VERSION}"
+    return
+  fi
+  local makefile="${KERNEL_DIR}/Makefile"
+  if [[ -f "${makefile}" ]]; then
+    local maj min sub
+    maj="$(sed -n 's/^VERSION[[:space:]]*=[[:space:]]*//p' "${makefile}" | head -n1 | tr -d '[:space:]')"
+    min="$(sed -n 's/^PATCHLEVEL[[:space:]]*=[[:space:]]*//p' "${makefile}" | head -n1 | tr -d '[:space:]')"
+    sub="$(sed -n 's/^SUBLEVEL[[:space:]]*=[[:space:]]*//p' "${makefile}" | head -n1 | tr -d '[:space:]')"
+    if [[ "${maj}" =~ ^[0-9]+$ && "${min}" =~ ^[0-9]+$ && "${sub}" =~ ^[0-9]+$ ]]; then
+      printf '%s.%s.%s\n' "${maj}" "${min}" "${sub}"
+      return
+    fi
+  fi
+  printf '\n'
+}
+
+kernel_version="$(resolve_kernel_version)"
+kver_segment=""
+if [[ -n "${kernel_version}" ]]; then
+  kver_segment="_kver-${kernel_version}"
+fi
+
 # Locked format:
-# AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
-zip_name="AK3_marble_${PACKAGE_FAMILY}_${source_token}_${manager_identity}${susfs_segment}_r${run_number}.zip"
+# AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+zip_name="AK3_marble_${PACKAGE_FAMILY}_${source_token}${kver_segment}_${manager_identity}${susfs_segment}_r${run_number}.zip"
 
 generate_banner_text() {
   local family source_line manager_line susfs_line lto_line
@@ -105,7 +132,25 @@ generate_banner_text() {
     susfs_line="disabled"
   fi
 
-  cat <<EOF
+  if [[ -n "${kernel_version}" ]]; then
+    cat <<EOF
+Marble Kernel
+────────────────────────────────────────
+Device   : Poco F5 / Redmi Note 12 Turbo
+Codename : marble | marblein
+Family   : ${family}
+Source   : ${source_line}
+Kernel   : ${kernel_version}
+Manager  : ${manager_line}
+SUSFS    : ${susfs_line}
+LTO      : ${lto_line}
+Run      : r${run_number}
+────────────────────────────────────────
+Flash only matching ROM family.
+Backup boot is created before flash.
+EOF
+  else
+    cat <<EOF
 Marble Kernel
 ────────────────────────────────────────
 Device   : Poco F5 / Redmi Note 12 Turbo
@@ -120,6 +165,7 @@ Run      : r${run_number}
 Flash only matching ROM family.
 Backup boot is created before flash.
 EOF
+  fi
 }
 
 if [[ "${PACKAGE_NAME_ONLY:-false}" == "true" ]]; then

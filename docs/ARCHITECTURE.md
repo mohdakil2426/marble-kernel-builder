@@ -446,7 +446,7 @@ Optional workflow `source_ref` overrides the preset default branch/tag/commit.
 ZIP names (locked multi-kernel format):
 
 ```text
-AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
 `FAMILY` is `MELT` or `LOS`. Draft tags: `marble-<source(s)>-r<run>` (multi-source slugs joined with `-`).
@@ -721,12 +721,13 @@ WildKernels often uses composite actions + separate LTO cache buckets and multi-
 ### 12.2 ZIP naming
 
 ```text
-AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
 | Token | Values |
 |-------|--------|
 | `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos-23.2 / lineageos-24.0 / evolution-x / aosp-pablo-16 / aosp-pablo-17 / pa-gr-calcite / pa-gr-vauxite) |
+| `kver` | `kver-X.Y.Z` read dynamically from `${KERNEL_DIR}/Makefile` (`KERNEL_VERSION` env override; omitted if unavailable) |
 | `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu` · `resukisu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |
@@ -734,9 +735,10 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 Examples:
 
 ```text
-AK3_marble_MELT_melt_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_lineageos-23.2_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_MELT_melt_noroot_r124.zip
+AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 ```
 
 ### 12.3 Artifact contents
