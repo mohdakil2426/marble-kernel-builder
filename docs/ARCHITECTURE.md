@@ -98,8 +98,8 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
                 │                            ▼
                 │              ┌──────────────────────────────────┐
                 │              │ Remote kernel source (selected)  │
-                │              │ melt | lineageos | evo-x | aosp-pablo | pa-gr  │
-                │              │ (lineageos = 23.2/24.0 · pa-gr = calcite/vauxite)│
+                │              │ melt | lineageos-23.2/24.0 | evo-x | aosp-pablo │
+                │              │        (pa-gr-calcite / pa-gr-vauxite)    │
                 │              └──────────────────────────────────┘
                 │                            │
                 ▼                            ▼
@@ -365,11 +365,11 @@ Strategy: `fail-fast: false` so one manager failure does not cancel siblings.
 | ID | Display | Repo | Default ref | Defconfig mode | ROM family |
 |----|---------|------|-------------|----------------|------------|
 | `melt` | Melt | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | `single` → `marble_defconfig` | HyperOS |
-| `lineageos` | LineageOS | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | `gki_fragments` | LOS |
+| `lineageos-23.2` | LineageOS (23.2) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | `gki_fragments` | LOS |
 | `lineageos-24.0` | LineageOS (24.0) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | `gki_fragments` | LOS |
 | `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | `gki_fragments` | LOS |
 | `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | `gki_fragments` | LOS |
-| `pa-gr` | pa-gr | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
+| `pa-gr-calcite` | pa-gr (calcite) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
 | `pa-gr-vauxite` | pa-gr (vauxite) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` (legacy) | `gki_fragments` | LOS |
 
 LOS presets recommend **`llvm-22.1.8`** (armv9 march flags rejected by Android clang-12 / `clang-r416183b`).
@@ -396,7 +396,7 @@ Some presets may declare `source_patches` in `kernel-sources.json`:
 | Failure | `patch` reject → hard fail (forces remove/update when upstream already fixed) |
 | Other presets | No-op |
 
-**Current:** `pa-gr` @ `calcite` and `pa-gr-vauxite` @ `vauxite` — shared Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
+**Current:** `pa-gr-calcite` and `pa-gr-vauxite` — shared Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
 
 ### 7.2 Defconfig modes
 
@@ -722,7 +722,7 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 
 | Token | Values |
 |-------|--------|
-| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos / lineageos-24.0 / evolution-x / aosp-pablo / pa-gr / pa-gr-vauxite) |
+| `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos-23.2 / lineageos-24.0 / evolution-x / aosp-pablo / pa-gr-calcite / pa-gr-vauxite) |
 | `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu` · `resukisu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |
@@ -731,7 +731,7 @@ Examples:
 
 ```text
 AK3_marble_MELT_melt_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_lineageos_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_LOS_lineageos-23.2_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
 AK3_marble_MELT_melt_noroot_r124.zip
 ```
 

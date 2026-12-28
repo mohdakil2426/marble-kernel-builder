@@ -118,11 +118,11 @@ Presets are named after the project that maintains the tree. Select them with th
 | Preset | Upstream tree | Default ref | Defconfig | ROM family |
 |---|---|---|---|---|
 | **`melt`** | [`mohdakil2426/android_kernel_xiaomi_marble`](https://github.com/mohdakil2426/android_kernel_xiaomi_marble) | `melt-rebase` | `marble_defconfig` | 🟢 Stock **HyperOS** |
-| **`lineageos`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`lineageos-23.2`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`lineageos-24.0`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-24.0` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`pa-gr`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`pa-gr-calcite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`pa-gr-vauxite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` *(legacy)* | GKI + fragments | 🟠 **LOS-based** ROMs |
 
 > [!WARNING]
@@ -162,9 +162,9 @@ A preset may carry patches applied **to the CI checkout only**, never pushed ups
 
 | Preset | Patch | Why |
 |---|---|---|
-| `pa-gr` @ `calcite` · `pa-gr-vauxite` @ `vauxite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/shared/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
+| `pa-gr-calcite` · `pa-gr-vauxite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/shared/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
 
-Delete the patch directory once upstream ships an equivalent fix. `pa-gr@calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr smoke build first. The legacy `pa-gr-vauxite` preset still carries in-tree KernelSU (5.10.245), so smoke-test manager apply there too.
+Delete the patch directory once upstream ships an equivalent fix. `pa-gr-calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr-calcite smoke build first. The legacy `pa-gr-vauxite` preset still carries in-tree KernelSU (5.10.245), so smoke-test manager apply there too.
 
 </details>
 
@@ -340,7 +340,7 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
            │        │        │                              └ omitted when SUSFS is off
            │        │        └ manager id, or "noroot" for a baseline build
            │        └ preset id
-           └ MELT (melt) or LOS (lineageos · lineageos-24.0 · evolution-x · aosp-pablo · pa-gr · pa-gr-vauxite)
+           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo · pa-gr-calcite · pa-gr-vauxite)
 ```
 
 ```text

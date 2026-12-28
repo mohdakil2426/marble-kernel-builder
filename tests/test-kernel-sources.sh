@@ -35,11 +35,11 @@ assert_contains "${out}" "KERNEL_SOURCE_AUTHOR=Melt"
 
 # LOS multi-fragment presets
 for preset_repo in \
-  "lineageos|LineageOS/android_kernel_xiaomi_sm8450|lineage-23.2|LineageOS" \
+  "lineageos-23.2|LineageOS/android_kernel_xiaomi_sm8450|lineage-23.2|LineageOS" \
   "lineageos-24.0|LineageOS/android_kernel_xiaomi_sm8450|lineage-24.0|LineageOS" \
   "evolution-x|Evolution-X-Devices/kernel_xiaomi_sm8450|cnb|Evolution-X" \
   "aosp-pablo|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
-  "pa-gr|pa-gr/android_kernel_xiaomi_sm8450|calcite|pa-gr" \
+  "pa-gr-calcite|pa-gr/android_kernel_xiaomi_sm8450|calcite|pa-gr" \
   "pa-gr-vauxite|pa-gr/android_kernel_xiaomi_sm8450|vauxite|pa-gr"
 do
   IFS='|' read -r preset repo ref author <<<"${preset_repo}"
@@ -64,7 +64,7 @@ out="$(
   cd "${tmp_dir}"
   rm -rf release
   mkdir -p release
-  KERNEL_SOURCE=lineageos SOURCE_REF=lineage-23.1 PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh >/dev/null
+  KERNEL_SOURCE=lineageos-23.2 SOURCE_REF=lineage-23.1 PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh >/dev/null
   cat release/kernel-source.env
 )"
 assert_contains "${out}" "SOURCE_REF=lineage-23.1"
@@ -88,8 +88,8 @@ assert_name() {
 }
 
 assert_name \
-  'AK3_marble_LOS_lineageos_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=lineageos ROM_FAMILY=los \
+  'AK3_marble_LOS_lineageos-23.2_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0
@@ -111,8 +111,8 @@ assert_name \
   manager_build_version_name=v4.1.0 manager_build_version_code=34990
 
 assert_name \
-  'AK3_marble_LOS_pa-gr_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=pa-gr ROM_FAMILY=los \
+  'AK3_marble_LOS_pa-gr-calcite_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  KERNEL_SOURCE=pa-gr-calcite ROM_FAMILY=los \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0

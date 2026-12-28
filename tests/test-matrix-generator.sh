@@ -27,7 +27,7 @@ items = data["include"]
 assert len(items) == 6
 assert [item["kernel_source"] for item in items] == [
     "melt", "melt", "melt",
-    "lineageos", "lineageos", "lineageos",
+    "lineageos-23.2", "lineageos-23.2", "lineageos-23.2",
 ]
 assert [item["manager"] for item in items] == [
     "kernelsu-next", "sukisu-ultra", "resukisu",
@@ -36,7 +36,7 @@ assert [item["manager"] for item in items] == [
 assert all(item["enable_susfs"] == "true" for item in items)
 assert [item["label"] for item in items] == [
     "melt-kernelsu-next-susfs", "melt-sukisu-ultra-susfs", "melt-resukisu-susfs",
-    "lineageos-kernelsu-next-susfs", "lineageos-sukisu-ultra-susfs", "lineageos-resukisu-susfs",
+    "lineageos-23.2-kernelsu-next-susfs", "lineageos-23.2-sukisu-ultra-susfs", "lineageos-23.2-resukisu-susfs",
 ]
 PY
 
@@ -54,14 +54,14 @@ import json
 import sys
 data = json.loads(sys.argv[1])
 sources = [item["kernel_source"] for item in data["include"]]
-assert sources == ["melt", "lineageos", "lineageos-24.0", "evolution-x", "aosp-pablo", "pa-gr", "pa-gr-vauxite"]
+assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo", "pa-gr-calcite", "pa-gr-vauxite"]
 PY
 
 # Test lineageos branch selector (lineage-23.2 / lineage-24.0 / both)
 for branch_spec in \
-  "lineage-23.2|lineageos" \
+  "lineage-23.2|lineageos-23.2" \
   "lineage-24.0|lineageos-24.0" \
-  "both|lineageos lineageos-24.0"
+  "both|lineageos-23.2 lineageos-24.0"
 do
   IFS='|' read -r branch expected_sources <<<"${branch_spec}"
   branch_matrix="$(
@@ -90,9 +90,9 @@ fi
 
 # Test pa-gr branch selector (calcite / vauxite / both)
 for branch_spec in \
-  "calcite|pa-gr" \
+  "calcite|pa-gr-calcite" \
   "vauxite|pa-gr-vauxite" \
-  "both|pa-gr pa-gr-vauxite"
+  "both|pa-gr-calcite pa-gr-vauxite"
 do
   IFS='|' read -r branch expected_sources <<<"${branch_spec}"
   branch_matrix="$(
@@ -120,7 +120,7 @@ if BUILD_SOURCE_PA_GR_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
 fi
 
 # The old KERNEL_SOURCE shortcut env must no longer select sources
-if KERNEL_SOURCE=pa-gr BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+if KERNEL_SOURCE=pa-gr-calcite BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
   bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
   echo "FAIL: removed KERNEL_SOURCE shortcut should not select a source" >&2
   exit 1

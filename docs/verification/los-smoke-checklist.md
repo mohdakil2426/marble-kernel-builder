@@ -17,7 +17,7 @@ Workflow: **Build Marble Kernel**
 **Expect:**
 
 - Green build job
-- ZIP name like `AK3_marble_LOS_lineageos_ksunext-..._susfs-v2.2.0_rN.zip`
+- ZIP name like `AK3_marble_LOS_lineageos-23.2_ksunext-..._susfs-v2.2.0_rN.zip`
 - Text-only banner inside the ZIP with Family `LOS`
 
 **`lineage-24.0` branch:** select `build_source_lineageos_branch=lineage-24.0` (or `both` to build `lineage-23.2` too) to build branch `lineage-24.0` (5.10.276, same GKI fragments). **Expect ZIP:** `AK3_marble_LOS_lineageos-24.0_ksunext-..._susfs-v2.2.0_rN.zip`.
@@ -61,7 +61,7 @@ Do **not** claim LOS product readiness until device boot is recorded.
 | `enable_susfs` | `true` |
 | other managers | `false` |
 
-**Expect ZIP:** `AK3_marble_LOS_pa-gr_ksunext-..._susfs-v2.2.0_rN.zip`
+**Expect ZIP:** `AK3_marble_LOS_pa-gr-calcite_ksunext-..._susfs-v2.2.0_rN.zip`
 
 **Risk:** `calcite` removed the in-tree KernelSU (`drivers/kernelsu`), so manager apply should be clean; the shared Clang 22 KVM patch still applies. Treat the first green/fail as CI signal only.
 

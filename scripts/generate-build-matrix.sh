@@ -23,11 +23,11 @@ source_flags = [
 
 lineageos_branch = os.environ.get("BUILD_SOURCE_LINEAGEOS_BRANCH", "none").strip() or "none"
 if lineageos_branch == "lineage-23.2":
-    source_flags.append(("lineageos", "true"))
+    source_flags.append(("lineageos-23.2", "true"))
 elif lineageos_branch == "lineage-24.0":
     source_flags.append(("lineageos-24.0", "true"))
 elif lineageos_branch == "both":
-    source_flags.extend((("lineageos", "true"), ("lineageos-24.0", "true")))
+    source_flags.extend((("lineageos-23.2", "true"), ("lineageos-24.0", "true")))
 elif lineageos_branch != "none":
     print(
         f"::error::Invalid BUILD_SOURCE_LINEAGEOS_BRANCH='{lineageos_branch}' (expected none, lineage-23.2, lineage-24.0, or both).",
@@ -42,11 +42,11 @@ source_flags.extend([
 
 pa_gr_branch = os.environ.get("BUILD_SOURCE_PA_GR_BRANCH", "none").strip() or "none"
 if pa_gr_branch == "calcite":
-    source_flags.append(("pa-gr", "true"))
+    source_flags.append(("pa-gr-calcite", "true"))
 elif pa_gr_branch == "vauxite":
     source_flags.append(("pa-gr-vauxite", "true"))
 elif pa_gr_branch == "both":
-    source_flags.extend((("pa-gr", "true"), ("pa-gr-vauxite", "true")))
+    source_flags.extend((("pa-gr-calcite", "true"), ("pa-gr-vauxite", "true")))
 elif pa_gr_branch != "none":
     print(
         f"::error::Invalid BUILD_SOURCE_PA_GR_BRANCH='{pa_gr_branch}' (expected none, calcite, vauxite, or both).",

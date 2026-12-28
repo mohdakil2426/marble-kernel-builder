@@ -46,10 +46,10 @@ assert_name \
   KERNEL_SOURCE=melt ROM_FAMILY=hyperos \
   MANAGER=none ENABLE_SUSFS=false
 
-# LOS lineageos + KSUNext + SUSFS
+# LOS lineageos-23.2 + KSUNext + SUSFS
 assert_name \
-  'AK3_marble_LOS_lineageos_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=lineageos ROM_FAMILY=los \
+  'AK3_marble_LOS_lineageos-23.2_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0@KernelSU-Next' \
   manager_build_version_code=33203 manager_commit=66656dd123456789 \

@@ -11,9 +11,9 @@ import json
 from pathlib import Path
 
 presets = json.loads(Path("config/kernel-sources.json").read_text(encoding="utf-8"))
-assert presets["pa-gr"]["default_ref"] == "calcite"
+assert presets["pa-gr-calcite"]["default_ref"] == "calcite"
 assert presets["pa-gr-vauxite"]["default_ref"] == "vauxite"
-for name in ("pa-gr", "pa-gr-vauxite"):
+for name in ("pa-gr-calcite", "pa-gr-vauxite"):
     sp = presets[name].get("source_patches") or {}
     assert sp.get("enabled") is True, f"{name} source_patches must be enabled"
     assert sp.get("dir") == "patches/kernel-sources/pa-gr/shared"
@@ -22,7 +22,7 @@ for name in ("pa-gr", "pa-gr-vauxite"):
 
 # Only the pa-gr presets should have source_patches for now
 for name, preset in presets.items():
-    if name in ("pa-gr", "pa-gr-vauxite"):
+    if name in ("pa-gr-calcite", "pa-gr-vauxite"):
         continue
     assert not preset.get("source_patches"), f"{name} must not declare source_patches yet"
 
@@ -51,7 +51,7 @@ echo "${out}" | grep -qi 'noop\|No source-local' || {
 }
 
 # Ref mismatch skips for both pa-gr presets
-for preset in pa-gr pa-gr-vauxite; do
+for preset in pa-gr-calcite pa-gr-vauxite; do
   out="$(
     KERNEL_SOURCE="${preset}" SOURCE_REF=other-branch KERNEL_DIR="${tmp}/kernel-source" \
       bash scripts/apply-kernel-source-patches.sh
@@ -64,7 +64,7 @@ for preset in pa-gr pa-gr-vauxite; do
 done
 
 # Apply on a mini tree for each preset + matching ref
-for pair in "pa-gr|calcite" "pa-gr-vauxite|vauxite"; do
+for pair in "pa-gr-calcite|calcite" "pa-gr-vauxite|vauxite"; do
   IFS='|' read -r preset ref <<<"${pair}"
   tree="${tmp}/ks-${preset}"
   mkdir -p "${tree}/arch/arm64/kvm"
@@ -92,7 +92,7 @@ done
 # Reject path: tree without matching hunk
 mkdir -p "${tmp}/ks2/arch/arm64/kvm"
 echo '/* empty */' >"${tmp}/ks2/arch/arm64/kvm/sys_regs.c"
-if KERNEL_SOURCE=pa-gr SOURCE_REF=calcite KERNEL_DIR="${tmp}/ks2" \
+if KERNEL_SOURCE=pa-gr-calcite SOURCE_REF=calcite KERNEL_DIR="${tmp}/ks2" \
   bash scripts/apply-kernel-source-patches.sh >/dev/null 2>&1; then
   echo "FAIL: mismatched tree should reject patch" >&2
   exit 1

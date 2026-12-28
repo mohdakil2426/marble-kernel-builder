@@ -11,8 +11,8 @@
     "defconfig": "marble_defconfig",
     "notes": "Existing HyperOS-oriented Melt-based marble source. Default for stock HyperOS."
   },
-  "lineageos": {
-    "display": "LineageOS",
+  "lineageos-23.2": {
+    "display": "LineageOS (23.2)",
     "author": "LineageOS",
     "repo": "LineageOS/android_kernel_xiaomi_sm8450",
     "default_ref": "lineage-23.2",
@@ -87,8 +87,8 @@
     "recommended_toolchain": "llvm-22.1.8",
     "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
-  "pa-gr": {
-    "display": "pa-gr",
+  "pa-gr-calcite": {
+    "display": "pa-gr (calcite)",
     "author": "pa-gr",
     "repo": "pa-gr/android_kernel_xiaomi_sm8450",
     "default_ref": "calcite",
@@ -129,7 +129,7 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "pa-gr SM8450 marble kernel legacy branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr/calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
+    "notes": "pa-gr SM8450 marble kernel legacy branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr-calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
     "source_patches": {
       "enabled": true,
       "dir": "patches/kernel-sources/pa-gr/shared",

@@ -8,11 +8,11 @@ kernel repo.
 
 | Gate | Value |
 |------|--------|
-| Presets | `KERNEL_SOURCE=pa-gr` (calcite) or `pa-gr-vauxite` (legacy) |
+| Presets | `KERNEL_SOURCE=pa-gr-calcite` or `pa-gr-vauxite` (legacy) |
 | Branch / ref | `match_refs` in `config/kernel-sources.json` (`calcite` and `vauxite`) |
 | When | After kernel checkout, **before** manager / SUSFS apply |
 
-Other presets (`melt`, `lineageos`, …) never load this directory.
+Other presets (`melt`, `lineageos-23.2`, `lineageos-24.0`, …) never load this directory.
 
 ## Current series (`shared/`)
 
@@ -29,7 +29,7 @@ Other presets (`melt`, `lineageos`, …) never load this directory.
 Then:
 
 1. Delete the patch file and update `shared/series` (or remove the dir).
-2. Set `source_patches.enabled` to `false` in `config/kernel-sources.json` for `pa-gr` and `pa-gr-vauxite`, or drop the blocks.
-3. Re-run a pa-gr / pa-gr-vauxite smoke build.
+2. Set `source_patches.enabled` to `false` in `config/kernel-sources.json` for `pa-gr-calcite` and `pa-gr-vauxite`, or drop the blocks.
+3. Re-run a `pa-gr-calcite` / `pa-gr-vauxite` smoke build.
 
 Do **not** broaden these patches to other kernel presets.
