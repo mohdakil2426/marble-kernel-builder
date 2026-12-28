@@ -22,23 +22,32 @@ source_flags = [
     ("lineageos", os.environ.get("BUILD_SOURCE_LINEAGEOS", "false")),
     ("evolution-x", os.environ.get("BUILD_SOURCE_EVOLUTION_X", "false")),
     ("aosp-pablo", os.environ.get("BUILD_SOURCE_AOSP_PABLO", "false")),
-    ("pa-gr", os.environ.get("BUILD_SOURCE_PA_GR", "false")),
-    ("pa-gr-vauxite", os.environ.get("BUILD_SOURCE_PA_GR_VAUXITE", "false")),
 ]
 
-ks_env = os.environ.get("KERNEL_SOURCE", "").strip()
+pa_gr_branch = os.environ.get("BUILD_SOURCE_PA_GR_BRANCH", "none").strip() or "none"
+if pa_gr_branch == "calcite":
+    source_flags.append(("pa-gr", "true"))
+elif pa_gr_branch == "vauxite":
+    source_flags.append(("pa-gr-vauxite", "true"))
+elif pa_gr_branch == "both":
+    source_flags.extend((("pa-gr", "true"), ("pa-gr-vauxite", "true")))
+elif pa_gr_branch != "none":
+    print(
+        f"::error::Invalid BUILD_SOURCE_PA_GR_BRANCH='{pa_gr_branch}' (expected none, calcite, vauxite, or both).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 
 if build_all_sources:
     selected_sources = list(kernel_sources.keys())
 else:
     selected_sources = [s for s, w in source_flags if w == "true"]
-    if not selected_sources and ks_env and ks_env != "auto" and ks_env in kernel_sources:
-        selected_sources = [ks_env]
-    elif ks_env and ks_env != "auto" and ks_env in kernel_sources and ks_env not in selected_sources:
-        selected_sources.append(ks_env)
 
 if not selected_sources:
-    print("::error::No kernel sources selected. Enable at least one build_source_* checkbox.", file=sys.stderr)
+    print(
+        "::error::No kernel sources selected. Tick at least one src. checkbox or select a pa-gr branch.",
+        file=sys.stderr,
+    )
     sys.exit(1)
 
 manager_flags = [

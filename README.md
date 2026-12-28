@@ -107,13 +107,13 @@ Run it. When the job is green, download the artifact and flash the `.zip`.
 </table>
 
 > [!TIP]
-> **First time here?** Build `kernel_source=melt` with `build_none` and `lto=thin`. That is the fastest path to a known-good, no-root kernel and proves your flash workflow before root enters the picture. Then follow the [safe build order](#-safe-build-order).
+> **First time here?** Keep `src. Melt` ticked with `build_none` and `lto=thin`. That is the fastest path to a known-good, no-root kernel and proves your flash workflow before root enters the picture. Then follow the [safe build order](#-safe-build-order).
 
 ---
 
 ## 🧬 Kernel sources
 
-Presets are named after the project that maintains the tree. Selected from the `kernel_source` dropdown; defined in [`config/kernel-sources.json`](config/kernel-sources.json).
+Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (pa-gr via its branch dropdown); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
 
 | Preset | Upstream tree | Default ref | Defconfig | ROM family |
 |---|---|---|---|---|
@@ -218,7 +218,7 @@ flowchart TD
     B --> C3["🔧 build · manager …"]
     C1 & C2 & C3 --> D["📋 aggregate-summary<br/><sub>one combined report</sub>"]
     D --> E{"create_draft_release?"}
-    E -->|yes| F["🚀 ZIP-only draft release<br/><sub>marble-&lt;source&gt;-rN</sub>"]
+    E -->|yes| F["🚀 ZIP-only draft release<br/><sub>marble-&lt;source(s)&gt;-rN</sub>"]
     E -->|no| G["📦 artifacts only"]
 
     style A fill:#2088FF,stroke:#1a6fd4,color:#fff
@@ -261,8 +261,7 @@ flowchart LR
 | `build_source_lineageos` | `false` | src. LineageOS · lineage-23.2 · LOS |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
 | `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
-| `build_source_pa_gr` | `false` | src. pa-gr · calcite · LOS |
-| `build_source_pa_gr_vauxite` | `false` | src. pa-gr · vauxite · LOS (legacy) |
+| `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | `false` | src. ALL · 6 presets |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
@@ -356,7 +355,7 @@ AK3_marble_MELT_melt_noroot_r124.zip
 
 <br/>
 
-Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<kernel_source>-r<run>`.
+Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>`.
 
 - Assets are **flashable ZIPs only** — checksums and metadata stay in Actions artifacts.
 - Checksums are re-verified by `prepare-promoted-release.sh` before anything is attached.

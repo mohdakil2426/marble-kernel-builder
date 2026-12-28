@@ -25,7 +25,7 @@ Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — pa-gr 
 
 The workflow resolves branch, tag, and commit inputs to exact commits at run time and records them in `release/build-info.txt`. For SUSFS, the user chooses `susfs_version=latest` (default, tracks upstream branch HEAD), `susfs_version=v2.2.0` (pinned stable), `susfs_version=v2.1.0` (legacy pin), or `susfs_version=custom`. Custom mode uses `susfs_ref` and verifies `susfs_expected_version` when provided.
 
-Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos`, `evolution-x`, `aosp-pablo`, `pa-gr`, and `pa-gr-vauxite` are for LOS-based custom ROMs only. In `build-matrix.yml`, users can check any combination of kernel sources (or `build_source_all`) and root managers to build a full multi-source multi-manager matrix in a single workflow run.
+Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos`, `evolution-x`, `aosp-pablo`, `pa-gr`, and `pa-gr-vauxite` are for LOS-based custom ROMs only. In `build-matrix.yml`, users can select any combination of kernel source presets (pa-gr via its branch dropdown) or `build_source_all` and root managers to build a full multi-source multi-manager matrix in a single workflow run.
 
 **ZIP naming (2026-07-13+):**
 
@@ -33,7 +33,7 @@ Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). R
 AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
-`FAMILY` is `MELT` or `LOS`. Manager version/code stay in the name when available; SUSFS off omits the segment; LTO is not in the filename. Enabling `create_draft_release` creates a ZIP-only draft tag `marble-<preset>-r<run>` without rebuilding.
+`FAMILY` is `MELT` or `LOS`. Manager version/code stay in the name when available; SUSFS off omits the segment; LTO is not in the filename. Enabling `create_draft_release` creates a ZIP-only draft tag `marble-<source(s)>-r<run>` without rebuilding.
 
 **Toolchain:** workflow default is `auto` (preset `recommended_toolchain`, else `android-r416183b`).
 

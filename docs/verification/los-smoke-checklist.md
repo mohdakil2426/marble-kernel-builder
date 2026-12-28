@@ -6,7 +6,7 @@ Workflow: **Build Marble Kernel**
 
 | Input | Value |
 |-------|--------|
-| `kernel_source` | `lineageos` |
+| `build_source_lineageos` | `true` (all other `src.` checkboxes off; pa-gr branch `none`) |
 | `toolchain` | `auto` (resolves to `llvm-22.1.8`) |
 | `lto` | `thin` |
 | `build_scope` | `image-only` |
@@ -51,7 +51,7 @@ Do **not** claim LOS product readiness until device boot is recorded.
 
 | Input | Value |
 |-------|--------|
-| `kernel_source` | `pa-gr` |
+| `build_source_pa_gr_branch` | `calcite` |
 | default ref | `calcite` (`source_ref` empty) |
 | `toolchain` | `auto` → `llvm-22.1.8` |
 | `lto` | `thin` first; `full` only as experiment (free-runner OOM risk) |
@@ -63,7 +63,7 @@ Do **not** claim LOS product readiness until device boot is recorded.
 
 **Risk:** `calcite` removed the in-tree KernelSU (`drivers/kernelsu`), so manager apply should be clean; the shared Clang 22 KVM patch still applies. Treat the first green/fail as CI signal only.
 
-**Legacy `pa-gr-vauxite` preset:** select `kernel_source=pa-gr-vauxite` (or tick `build_source_pa_gr_vauxite`) to build branch `vauxite` (5.10.245). It still carries in-tree KernelSU, so manager apply may conflict — smoke-test separately. **Expect ZIP:** `AK3_marble_LOS_pa-gr-vauxite_ksunext-..._susfs-v2.2.0_rN.zip`. The shared Clang 22 KVM patch applies to both `calcite` and `vauxite`.
+**Legacy `pa-gr-vauxite` preset:** select `build_source_pa_gr_branch=vauxite` (or `both` to build `calcite` too) to build branch `vauxite` (5.10.245). It still carries in-tree KernelSU, so manager apply may conflict — smoke-test separately. **Expect ZIP:** `AK3_marble_LOS_pa-gr-vauxite_ksunext-..._susfs-v2.2.0_rN.zip`. The shared Clang 22 KVM patch applies to both `calcite` and `vauxite`.
 
 ```text
 run: (paste)

@@ -86,7 +86,7 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
 │  Operator (GitHub Actions UI)                                    │
-│  • Managers · kernel_source · lto · toolchain · SUSFS · release  │
+│  • src. presets · Managers · lto · toolchain · SUSFS · release  │
 └────────────────────────────┬─────────────────────────────────────┘
                              │ workflow_dispatch
                              ▼
@@ -268,7 +268,7 @@ There is **no** separate single-build dispatch. One manager or many managers bot
 **Concurrency group** (no cancel-in-progress):
 
 ```text
-workflow + ref + kernel_source + lto + enable_susfs + build_scope
+workflow + ref + toolchain + lto + enable_susfs + build_scope
 ```
 
 Parallel matrix builds of different managers share the group key only when those inputs match; same config re-runs wait rather than cancel each other.
@@ -277,7 +277,8 @@ Parallel matrix builds of different managers share the group key only when those
 
 | Input | Type | Default | Notes |
 |-------|------|---------|-------|
-| `build_source_melt` … `build_source_pa_gr` / `build_source_pa_gr_vauxite` | boolean | `melt=true` | Select one or more kernel source presets |
+| `build_source_melt` … `build_source_aosp_pablo` | boolean | `melt=true` | Select one or more kernel source presets |
+| `build_source_pa_gr_branch` | choice | `none` | pa-gr branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | boolean | false | Build all 6 source presets at once |
 | `source_ref` | string | empty | Override preset branch/tag/commit |
 | `build_none` … `build_resukisu` | boolean | false | Select one or more root managers |
@@ -440,7 +441,7 @@ ZIP names (locked multi-kernel format):
 AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
-`FAMILY` is `MELT` or `LOS`. Draft tags: `marble-<kernel_source>-r<run>`.
+`FAMILY` is `MELT` or `LOS`. Draft tags: `marble-<source(s)>-r<run>` (multi-source slugs joined with `-`).
 
 ---
 
@@ -758,7 +759,7 @@ When `create_draft_release=true` **and** build + aggregate both succeed:
 2. `prepare-promoted-release.sh` verifies structure + checksums; writes `release-assets.txt`.  
 3. Regenerates matrix summary, then **strips the CI-only Cache section** → `matrix-summary-release.md`.  
 4. `gh release create` **draft** with **only clean ZIPs** (checksums not attached as release assets).  
-5. Tag: `marble-<kernel_source>-r<run_number>`.  
+5. Tag: `marble-<source(s)>-r<run_number>` (derived from build artifacts).
 6. Title: `Marble Kernel · <Display> · rN`.  
 7. Notes: **`matrix-summary-release.md`** (no Cache / ccache-stats block).  
 8. Target: workflow SHA; fail if tag/release already exists.
@@ -894,7 +895,7 @@ Policy tests run with related env vars **unset** so ambient CI env cannot fake p
 ### Add a kernel preset
 
 1. Add entry to `config/kernel-sources.json` (repo, ref, defconfig mode, ROM label, notes).  
-2. Add option to `build-matrix.yml` `kernel_source` choice.  
+2. Add a `build_source_*` checkbox (or extend `build_source_pa_gr_branch`-style choice) to `build-matrix.yml` + generator env wiring.
 3. Extend `tests/test-kernel-sources.sh` + workflow policy options list.  
 4. Document ROM family and recommended toolchain in README / versions.md.  
 5. Smoke CI with `image-only` + appropriate toolchain/LTO.

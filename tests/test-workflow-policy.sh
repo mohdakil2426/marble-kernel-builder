@@ -148,12 +148,30 @@ grep -Fq 'concurrency:' "${wrapper}" || {
   exit 1
 }
 
-for preset in melt lineageos evolution_x aosp_pablo pa_gr pa_gr_vauxite; do
+for preset in melt lineageos evolution_x aosp_pablo; do
   grep -Fq "build_source_${preset}:" "${matrix}" || {
     echo "FAIL: matrix workflow missing kernel source checkbox: build_source_${preset}" >&2
     exit 1
   }
 done
+grep -Fq 'build_source_pa_gr_branch:' "${matrix}" || {
+  echo "FAIL: matrix workflow missing pa-gr branch selector" >&2
+  exit 1
+}
+for branch_opt in none calcite vauxite both; do
+  grep -Fq -- "- ${branch_opt}" "${matrix}" || {
+    echo "FAIL: pa-gr branch selector missing option: ${branch_opt}" >&2
+    exit 1
+  }
+done
+if grep -Eq '^      build_source_pa_gr:|^      build_source_pa_gr_vauxite:' "${matrix}"; then
+  echo "FAIL: pa-gr should use the branch selector, not separate checkboxes" >&2
+  exit 1
+fi
+if grep -Eq '^      kernel_source:$|inputs\.kernel_source' "${matrix}"; then
+  echo "FAIL: obsolete kernel_source preset shortcut input remains" >&2
+  exit 1
+fi
 grep -Fq 'build_source_all:' "${matrix}" || {
   echo "FAIL: matrix workflow missing build_source_all checkbox" >&2
   exit 1
@@ -169,8 +187,12 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   exit 1
 }
 
-grep -Fq 'BUILD_SOURCE_PA_GR_VAUXITE: ${{ inputs.build_source_pa_gr_vauxite }}' "${matrix}" || {
-  echo "FAIL: matrix workflow does not wire the pa-gr vauxite checkbox to the generator" >&2
+grep -Fq 'BUILD_SOURCE_PA_GR_BRANCH: ${{ inputs.build_source_pa_gr_branch }}' "${matrix}" || {
+  echo "FAIL: matrix workflow does not wire the pa-gr branch selector to the generator" >&2
+  exit 1
+}
+grep -Fq "find matrix-artifacts -type f -name build-info.txt" "${matrix}" || {
+  echo "FAIL: draft release must derive kernel source(s) from build artifacts" >&2
   exit 1
 }
 

@@ -19,30 +19,19 @@ on:
         description: "src. aosp-pablo · 16 · LOS"
         type: boolean
         default: false
-      build_source_pa_gr:
-        description: "src. pa-gr · calcite · LOS"
-        type: boolean
-        default: false
-      build_source_pa_gr_vauxite:
-        description: "src. pa-gr · vauxite · LOS (legacy)"
-        type: boolean
-        default: false
+      build_source_pa_gr_branch:
+        description: "src. pa-gr · branch (none = skip)"
+        type: choice
+        default: none
+        options:
+          - none
+          - calcite
+          - vauxite
+          - both
       build_source_all:
         description: "src. ALL · 6 presets"
         type: boolean
         default: false
-      kernel_source:
-        description: "Preset shortcut (auto = use source checkboxes above)"
-        type: choice
-        default: auto
-        options:
-          - auto
-          - melt
-          - lineageos
-          - evolution-x
-          - aosp-pablo
-          - pa-gr
-          - pa-gr-vauxite
       # ── Root Managers ──
       build_none:
         description: "Manager: Baseline (No Root)"
@@ -163,11 +152,9 @@ jobs:
           BUILD_SOURCE_LINEAGEOS: ${{ inputs.build_source_lineageos }}
           BUILD_SOURCE_EVOLUTION_X: ${{ inputs.build_source_evolution_x }}
           BUILD_SOURCE_AOSP_PABLO: ${{ inputs.build_source_aosp_pablo }}
-          BUILD_SOURCE_PA_GR: ${{ inputs.build_source_pa_gr }}
-          BUILD_SOURCE_PA_GR_VAUXITE: ${{ inputs.build_source_pa_gr_vauxite }}
+          BUILD_SOURCE_PA_GR_BRANCH: ${{ inputs.build_source_pa_gr_branch }}
           BUILD_NONE: ${{ inputs.build_none }}
           BUILD_KERNELSU: ${{ inputs.build_kernelsu }}
-          KERNEL_SOURCE: ${{ inputs.kernel_source }}
           BUILD_KERNELSU_NEXT: ${{ inputs.build_kernelsu_next }}
           BUILD_SUKISU_ULTRA: ${{ inputs.build_sukisu_ultra }}
           BUILD_RESUKISU: ${{ inputs.build_resukisu }}
@@ -275,16 +262,32 @@ jobs:
         run: bash scripts/prepare-promoted-release.sh
 
       - name: Create ZIP-only draft release
-        env:
-          KERNEL_SOURCE: ${{ inputs.kernel_source }}
         run: |
-          source_slug="${KERNEL_SOURCE:-melt}"
-          source_slug="$(printf '%s' "${source_slug}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
-          [[ -n "${source_slug}" ]] || source_slug="melt"
-          display="${source_slug}"
-          if [[ -f config/kernel-sources.json ]]; then
-            display="$(KERNEL_SOURCE="${KERNEL_SOURCE}" python3 -c "import json,os; p=json.load(open('config/kernel-sources.json',encoding='utf-8')); print(p.get(os.environ.get('KERNEL_SOURCE',''),{}).get('display') or '')")"
-            [[ -n "${display}" ]] || display="${source_slug}"
+          mapfile -t source_names < <(
+            find matrix-artifacts -type f -name build-info.txt \
+              -exec sed -n 's/^kernel_source=//p' {} + |
+              tr -d '\r' | awk 'NF' | sort -u
+          )
+          if [[ "${#source_names[@]}" -eq 0 ]]; then
+            echo "::error::Could not determine kernel source(s) from build artifacts"
+            exit 1
+          fi
+
+          slug_parts=()
+          for source_name in "${source_names[@]}"; do
+            slug="$(printf '%s' "${source_name}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
+            if [[ -z "${slug}" ]]; then
+              echo "::error::Invalid kernel source metadata: ${source_name}"
+              exit 1
+            fi
+            slug_parts+=("${slug}")
+          done
+          source_slug="$(IFS=-; printf '%s' "${slug_parts[*]}")"
+
+          if [[ "${#source_names[@]}" -eq 1 ]]; then
+            display="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')); print(p.get(sys.argv[1],{}).get('display') or sys.argv[1])" "${source_names[0]}")"
+          else
+            display="${#source_names[@]} sources"
           fi
 
           tag="marble-${source_slug}-r${GITHUB_RUN_NUMBER}"

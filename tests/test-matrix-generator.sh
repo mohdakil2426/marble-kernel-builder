@@ -57,23 +57,45 @@ sources = [item["kernel_source"] for item in data["include"]]
 assert sources == ["melt", "lineageos", "evolution-x", "aosp-pablo", "pa-gr", "pa-gr-vauxite"]
 PY
 
-# Test legacy pa-gr vauxite selector
-vauxite_matrix="$(
-  BUILD_SOURCE_PA_GR_VAUXITE=true \
-  BUILD_NONE=true \
-  GITHUB_OUTPUT=/dev/null \
-  PYTHON="${PYTHON}" \
-  bash scripts/generate-build-matrix.sh
-)"
-"${PYTHON}" - "${vauxite_matrix}" <<'PY'
+# Test pa-gr branch selector (calcite / vauxite / both)
+for branch_spec in \
+  "calcite|pa-gr" \
+  "vauxite|pa-gr-vauxite" \
+  "both|pa-gr pa-gr-vauxite"
+do
+  IFS='|' read -r branch expected_sources <<<"${branch_spec}"
+  branch_matrix="$(
+    BUILD_SOURCE_PA_GR_BRANCH="${branch}" \
+    BUILD_NONE=true \
+    GITHUB_OUTPUT=/dev/null \
+    PYTHON="${PYTHON}" \
+    bash scripts/generate-build-matrix.sh
+  )"
+  "${PYTHON}" - "${branch_matrix}" "${expected_sources}" <<'PY'
 import json
 import sys
 data = json.loads(sys.argv[1])
-assert len(data["include"]) == 1
-assert data["include"][0]["kernel_source"] == "pa-gr-vauxite"
-assert data["include"][0]["manager"] == "none"
+expected = sys.argv[2].split()
+assert [item["kernel_source"] for item in data["include"]] == expected
+assert all(item["manager"] == "none" for item in data["include"])
 PY
-if BUILD_KERNELSU=true ENABLE_SUSFS=true GITHUB_OUTPUT=/dev/null \
+done
+
+# Invalid pa-gr branch must fail
+if BUILD_SOURCE_PA_GR_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
+  echo "FAIL: invalid pa-gr branch should be rejected" >&2
+  exit 1
+fi
+
+# The old KERNEL_SOURCE shortcut env must no longer select sources
+if KERNEL_SOURCE=pa-gr BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
+  echo "FAIL: removed KERNEL_SOURCE shortcut should not select a source" >&2
+  exit 1
+fi
+
+if BUILD_SOURCE_MELT=true BUILD_KERNELSU=true ENABLE_SUSFS=true GITHUB_OUTPUT=/dev/null \
   bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
   echo "FAIL: KernelSU + SUSFS matrix generation should be rejected" >&2
   exit 1
