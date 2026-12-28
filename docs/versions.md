@@ -1,6 +1,6 @@
 # Verified Defaults
 
-Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — upstream kernel versions re-verified for all 7 presets; branch-explicit preset IDs: `lineageos-23.2`, `lineageos-24.0`, `pa-gr-calcite`, `pa-gr-vauxite`).
+Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — upstream kernel versions re-verified for all 8 presets; branch-explicit preset IDs: `lineageos-23.2`, `lineageos-24.0`, `aosp-pablo-16`, `aosp-pablo-17`, `pa-gr-calcite`, `pa-gr-vauxite`).
 
 | Component | Repo | Default Ref | Version / Commit |
 |---|---|---|---|
@@ -8,7 +8,8 @@ Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — upstre
 | Kernel source (`lineageos-23.2`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | 5.10.269 @ `490755fcc6ccddb2fe73e66d3d76af0eda226372`; LOS GKI fragments (`gki_defconfig` + marble vendor configs) |
 | Kernel source (`lineageos-24.0`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | 5.10.276 @ `c8a438af4960ec4e41c6d5f6eb442f5d2d0cd1f0`; LOS GKI fragments (`gki_defconfig` + marble vendor configs) |
 | Kernel source (`evolution-x`) | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | 5.10.269 @ `658b84f13496fa94659905e5f29b31cfde41d0ce`; LOS-family GKI fragments for Evolution X / custom LOS |
-| Kernel source (`aosp-pablo`) | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | 5.10.260 @ `4e354f24a224a4c272910a7ae62b624eed2cf1d0`; LOS-family GKI fragments (GitHub org aosp-pablo) |
+| Kernel source (`aosp-pablo-16`) | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | 5.10.260 @ `4e354f24a224a4c272910a7ae62b624eed2cf1d0`; LOS-family GKI fragments (GitHub org aosp-pablo) |
+| Kernel source (`aosp-pablo-17`) | `aosp-pablo/android_kernel_xiaomi_sm8450` | `17` | 5.10.269 @ `eff4b40407a1b6f1b1ab84554cbb540bcb495175`; upstream default branch; LOS-family GKI fragments (fingerprint configs moved to `xiaomi_GKI.config`, using `CONFIG_FINGERPRINT_GOODIX_TEE=m`); no in-tree KernelSU |
 | Kernel source (`pa-gr-calcite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | 5.10.272 @ `bc534501fbe404b729fd174e6d1ad60541cd2f51`; LOS-family GKI fragments; no in-tree KernelSU; shared Clang 22 KVM source patch still applied |
 | Kernel source (`pa-gr-vauxite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` | 5.10.245 @ `3d3d00760bbec882cd79a939c5a48ff162ef6570`; LOS-family GKI fragments; in-tree KernelSU present (smoke-test manager apply); shared Clang 22 KVM source patch still applied |
 | Android kernel Clang | `https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86` | `master-kernel-build-2021` | commit `6e3223f76384455acde43affde3df0ea9df66c0d`; sparse path `clang-r416183b`, matching `build.config.common` |
@@ -26,7 +27,7 @@ Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — upstre
 
 Kernel-source versions above were read from each branch HEAD's top-level `Makefile` (`VERSION.PATCHLEVEL.SUBLEVEL`; `EXTRAVERSION` is empty) and verified against upstream on **2026-12-29**. Branch tips are mutable and may advance; the workflow resolves branch, tag, and commit inputs to exact commits at run time and records them in `release/build-info.txt`. For SUSFS, the user chooses `susfs_version=latest` (default, tracks upstream branch HEAD), `susfs_version=v2.2.0` (pinned stable), `susfs_version=v2.1.0` (legacy pin), or `susfs_version=custom`. Custom mode uses `susfs_ref` and verifies `susfs_expected_version` when provided.
 
-Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo`, `pa-gr-calcite`, and `pa-gr-vauxite` are for LOS-based custom ROMs only. In `build-matrix.yml`, users can select any combination of kernel source presets (LineageOS and pa-gr via their branch dropdowns) or `build_source_all` and root managers to build a full multi-source multi-manager matrix in a single workflow run.
+Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo-16`, `aosp-pablo-17`, `pa-gr-calcite`, and `pa-gr-vauxite` are for LOS-based custom ROMs only. In `build-matrix.yml`, users can select any combination of kernel source presets (LineageOS, aosp-pablo, and pa-gr via their branch dropdowns) or `build_source_all` and root managers to build a full multi-source multi-manager matrix in a single workflow run.
 
 **ZIP naming (2026-07-13+):**
 
@@ -69,7 +70,7 @@ Workflow input `lto` selects Clang LTO mode for all presets (`none` / `thin` / `
 Notes:
 
 - **Melt / HyperOS** keeps LTO enabled (default `thin`) with Android `clang-r416183b`.
-- **LOS-family** presets (`lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo`, `pa-gr-calcite`, `pa-gr-vauxite`) should use `toolchain=llvm-22.1.8` and `lto=thin` on free runners; the workflow enables swap and caps parallelism to reduce OOM risk. `lto=full` is experimental on free runners (OOM risk).
+- **LOS-family** presets (`lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo-16`, `aosp-pablo-17`, `pa-gr-calcite`, `pa-gr-vauxite`) should use `toolchain=llvm-22.1.8` and `lto=thin` on free runners; the workflow enables swap and caps parallelism to reduce OOM risk. `lto=full` is experimental on free runners (OOM risk).
 - Ccache: **4 GiB** (Android clang) / **6 GiB** (LLVM 22), content-based compiler checks, multi-level restore-keys (toolchain+LTO → kernel → source → manager).
 - ThinLTO: separate Actions cache for `~/.cache/thinlto` when `lto=thin` (similar to WildKernels LTO cache bucket).
 - **Object-cache save:** ccache / ThinLTO save on **failure as well as success** (`always() && !cancelled() && exact miss`). Partial compiles (e.g. fail at 90%) still warm the next run. ZIP/release stay success-only.

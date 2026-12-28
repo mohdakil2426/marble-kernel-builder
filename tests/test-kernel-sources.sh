@@ -38,7 +38,8 @@ for preset_repo in \
   "lineageos-23.2|LineageOS/android_kernel_xiaomi_sm8450|lineage-23.2|LineageOS" \
   "lineageos-24.0|LineageOS/android_kernel_xiaomi_sm8450|lineage-24.0|LineageOS" \
   "evolution-x|Evolution-X-Devices/kernel_xiaomi_sm8450|cnb|Evolution-X" \
-  "aosp-pablo|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
+  "aosp-pablo-16|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
+  "aosp-pablo-17|aosp-pablo/android_kernel_xiaomi_sm8450|17|aosp-pablo" \
   "pa-gr-calcite|pa-gr/android_kernel_xiaomi_sm8450|calcite|pa-gr" \
   "pa-gr-vauxite|pa-gr/android_kernel_xiaomi_sm8450|vauxite|pa-gr"
 do
@@ -105,10 +106,15 @@ assert_name \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo_resukisu-v4.1.0-code34990_r9.zip' \
-  KERNEL_SOURCE=aosp-pablo ROM_FAMILY=los \
+  'AK3_marble_LOS_aosp-pablo-16_resukisu-v4.1.0-code34990_r9.zip' \
+  KERNEL_SOURCE=aosp-pablo-16 ROM_FAMILY=los \
   MANAGER=resukisu ENABLE_SUSFS=false \
   manager_build_version_name=v4.1.0 manager_build_version_code=34990
+
+assert_name \
+  'AK3_marble_LOS_aosp-pablo-17_noroot_r9.zip' \
+  KERNEL_SOURCE=aosp-pablo-17 ROM_FAMILY=los \
+  MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
   'AK3_marble_LOS_pa-gr-calcite_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \

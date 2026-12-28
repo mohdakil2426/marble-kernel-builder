@@ -31,7 +31,7 @@ sanitize_token() {
 }
 
 case "${PACKAGE_FAMILY:-${ROM_FAMILY:-${KERNEL_SOURCE}}}" in
-  LOS|los|lineageos-23.2|lineageos-24.0|evolution-x|aosp-pablo|pa-gr-calcite|pa-gr-vauxite) PACKAGE_FAMILY="LOS" ;;
+  LOS|los|lineageos-23.2|lineageos-24.0|evolution-x|aosp-pablo-16|aosp-pablo-17|pa-gr-calcite|pa-gr-vauxite) PACKAGE_FAMILY="LOS" ;;
   *) PACKAGE_FAMILY="MELT" ;;
 esac
 source_token="$(sanitize_token "${KERNEL_SOURCE:-melt}")"

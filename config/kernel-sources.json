@@ -68,8 +68,8 @@
     "recommended_toolchain": "llvm-22.1.8",
     "notes": "Evolution-X device org SM8450 kernel for marble (5.10.269). Prefer clean branches without in-tree KSU. Needs llvm-22.1.8 (armv9 flags)."
   },
-  "aosp-pablo": {
-    "display": "aosp-pablo",
+  "aosp-pablo-16": {
+    "display": "aosp-pablo (16)",
     "author": "aosp-pablo",
     "repo": "aosp-pablo/android_kernel_xiaomi_sm8450",
     "default_ref": "16",
@@ -85,7 +85,26 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development, 5.10.260). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development), branch 16 (5.10.260). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+  },
+  "aosp-pablo-17": {
+    "display": "aosp-pablo (17)",
+    "author": "aosp-pablo",
+    "repo": "aosp-pablo/android_kernel_xiaomi_sm8450",
+    "default_ref": "17",
+    "rom_label": "aosp-pablo",
+    "rom_family": "los",
+    "rom_support": "aosp-pablo / LOS-based custom ROMs only",
+    "defconfig_mode": "gki_fragments",
+    "base_defconfig": "gki_defconfig",
+    "config_fragments": [
+      "vendor/waipio_GKI.config",
+      "vendor/xiaomi_GKI.config",
+      "vendor/marble_GKI.config",
+      "vendor/debugfs.config"
+    ],
+    "recommended_toolchain": "llvm-22.1.8",
+    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development), default branch 17 (5.10.269). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
   "pa-gr-calcite": {
     "display": "pa-gr (calcite)",

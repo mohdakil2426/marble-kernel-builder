@@ -54,7 +54,7 @@ import json
 import sys
 data = json.loads(sys.argv[1])
 sources = [item["kernel_source"] for item in data["include"]]
-assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo", "pa-gr-calcite", "pa-gr-vauxite"]
+assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo-16", "aosp-pablo-17", "pa-gr-calcite", "pa-gr-vauxite"]
 PY
 
 # Test lineageos branch selector (lineage-23.2 / lineage-24.0 / both)
@@ -85,6 +85,37 @@ done
 if BUILD_SOURCE_LINEAGEOS_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
   bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
   echo "FAIL: invalid lineageos branch should be rejected" >&2
+  exit 1
+fi
+
+# Test aosp-pablo branch selector (16 / 17 / both)
+for branch_spec in \
+  "16|aosp-pablo-16" \
+  "17|aosp-pablo-17" \
+  "both|aosp-pablo-16 aosp-pablo-17"
+do
+  IFS='|' read -r branch expected_sources <<<"${branch_spec}"
+  branch_matrix="$(
+    BUILD_SOURCE_AOSP_PABLO_BRANCH="${branch}" \
+    BUILD_NONE=true \
+    GITHUB_OUTPUT=/dev/null \
+    PYTHON="${PYTHON}" \
+    bash scripts/generate-build-matrix.sh
+  )"
+  "${PYTHON}" - "${branch_matrix}" "${expected_sources}" <<'PY'
+import json
+import sys
+data = json.loads(sys.argv[1])
+expected = sys.argv[2].split()
+assert [item["kernel_source"] for item in data["include"]] == expected
+assert all(item["manager"] == "none" for item in data["include"])
+PY
+done
+
+# Invalid aosp-pablo branch must fail
+if BUILD_SOURCE_AOSP_PABLO_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
+  echo "FAIL: invalid aosp-pablo branch should be rejected" >&2
   exit 1
 fi
 

@@ -148,7 +148,7 @@ grep -Fq 'concurrency:' "${wrapper}" || {
   exit 1
 }
 
-for preset in melt evolution_x aosp_pablo; do
+for preset in melt evolution_x; do
   grep -Fq "build_source_${preset}:" "${matrix}" || {
     echo "FAIL: matrix workflow missing kernel source checkbox: build_source_${preset}" >&2
     exit 1
@@ -175,6 +175,20 @@ for branch_opt in none lineage-23.2 lineage-24.0 both; do
 done
 if grep -Eq '^      build_source_lineageos:' "${matrix}"; then
   echo "FAIL: lineageos should use the branch selector, not a checkbox" >&2
+  exit 1
+fi
+grep -Fq 'build_source_aosp_pablo_branch:' "${matrix}" || {
+  echo "FAIL: matrix workflow missing aosp-pablo branch selector" >&2
+  exit 1
+}
+for branch_opt in 'none' '"16"' '"17"' 'both'; do
+  grep -Fq -- "- ${branch_opt}" "${matrix}" || {
+    echo "FAIL: aosp-pablo branch selector missing option: ${branch_opt}" >&2
+    exit 1
+  }
+done
+if grep -Eq '^      build_source_aosp_pablo:' "${matrix}"; then
+  echo "FAIL: aosp-pablo should use the branch selector, not a checkbox" >&2
   exit 1
 fi
 grep -Fq 'build_source_pa_gr_branch:' "${matrix}" || {

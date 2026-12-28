@@ -67,7 +67,7 @@ The core idea is separation:
    this repo                          upstream kernel trees
    ─────────                          ─────────────────────
    workflows · scripts                Melt · LineageOS · Evolution-X
-   config    · packaging     ──▶      aosp-pablo · pa-gr (calcite / vauxite)
+   config    · packaging     ──▶      aosp-pablo (16 / 17) · pa-gr (calcite / vauxite)
                                       (cloned clean, patched only in
    never patched in-tree               the ephemeral CI workspace)
 ```
@@ -76,7 +76,7 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 
 | | Capability |
 |:---:|---|
-| 🧬 | **7 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo, pa-gr (calcite / vauxite) |
+| 🧬 | **8 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo (16 / 17), pa-gr (calcite / vauxite) |
 | 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU Ultra, ReSukiSU, or clean no-root |
 | 🛡️ | **Optional SUSFS** — pinned `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
@@ -122,7 +122,8 @@ Presets are named after the project that maintains the tree. Select them with th
 | **`lineageos-23.2`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`lineageos-24.0`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-24.0` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`aosp-pablo`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`aosp-pablo-16`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`aosp-pablo-17`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `17` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`pa-gr-calcite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`pa-gr-vauxite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 
@@ -181,7 +182,8 @@ Base kernel versions read from each upstream branch's top-level `Makefile` at br
 | **`lineageos-23.2`** | `lineage-23.2` | **5.10.269** | GKI + fragments |
 | **`lineageos-24.0`** | `lineage-24.0` | **5.10.276** | GKI + fragments |
 | **`evolution-x`** | `cnb` | **5.10.269** | GKI + fragments |
-| **`aosp-pablo`** | `16` | **5.10.260** | GKI + fragments |
+| **`aosp-pablo-16`** | `16` | **5.10.260** | GKI + fragments |
+| **`aosp-pablo-17`** | `17` | **5.10.269** | GKI + fragments |
 | **`pa-gr-calcite`** | `calcite` | **5.10.272** | GKI + fragments |
 | **`pa-gr-vauxite`** | `vauxite` | **5.10.245** | GKI + fragments |
 
@@ -280,9 +282,9 @@ flowchart LR
 | `build_source_melt` | `false` | src. Melt · melt-rebase · HyperOS |
 | `build_source_lineageos_branch` | `none` | src. LineageOS · branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
-| `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
+| `build_source_aosp_pablo_branch` | `none` | src. aosp-pablo · branch: `none` · `16` · `17` · `both` |
 | `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
-| `build_source_all` | `false` | src. ALL · 7 presets |
+| `build_source_all` | `false` | src. ALL · 8 presets |
 | `ui_separator_manager_fake_button` | `false` | Visual separator only — ignored by the build |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
@@ -359,13 +361,13 @@ AK3_marble_<FAMILY>_<source>_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
            │        │        │                              └ omitted when SUSFS is off
            │        │        └ manager id, or "noroot" for a baseline build
            │        └ preset id
-           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo · pa-gr-calcite · pa-gr-vauxite)
+           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo-16 · aosp-pablo-17 · pa-gr-calcite · pa-gr-vauxite)
 ```
 
 ```text
 AK3_marble_MELT_melt_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
 AK3_marble_LOS_evolution-x_sukisu-v4.1.3-code40813_susfs-v2.2.0_r122.zip
-AK3_marble_LOS_aosp-pablo_resukisu-v4.1.0-code34990_r123.zip
+AK3_marble_LOS_aosp-pablo-17_resukisu-v4.1.0-code34990_r123.zip
 AK3_marble_MELT_melt_noroot_r124.zip
 ```
 

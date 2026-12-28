@@ -37,8 +37,21 @@ elif lineageos_branch != "none":
 
 source_flags.extend([
     ("evolution-x", os.environ.get("BUILD_SOURCE_EVOLUTION_X", "false")),
-    ("aosp-pablo", os.environ.get("BUILD_SOURCE_AOSP_PABLO", "false")),
 ])
+
+aosp_pablo_branch = os.environ.get("BUILD_SOURCE_AOSP_PABLO_BRANCH", "none").strip() or "none"
+if aosp_pablo_branch == "16":
+    source_flags.append(("aosp-pablo-16", "true"))
+elif aosp_pablo_branch == "17":
+    source_flags.append(("aosp-pablo-17", "true"))
+elif aosp_pablo_branch == "both":
+    source_flags.extend((("aosp-pablo-16", "true"), ("aosp-pablo-17", "true")))
+elif aosp_pablo_branch != "none":
+    print(
+        f"::error::Invalid BUILD_SOURCE_AOSP_PABLO_BRANCH='{aosp_pablo_branch}' (expected none, 16, 17, or both).",
+        file=sys.stderr,
+    )
+    sys.exit(1)
 
 pa_gr_branch = os.environ.get("BUILD_SOURCE_PA_GR_BRANCH", "none").strip() or "none"
 if pa_gr_branch == "calcite":
@@ -61,7 +74,7 @@ else:
 
 if not selected_sources:
     print(
-        "::error::No kernel sources selected. Tick at least one src. checkbox or select a lineageos/pa-gr branch.",
+        "::error::No kernel sources selected. Tick at least one src. checkbox or select a lineageos/aosp-pablo/pa-gr branch.",
         file=sys.stderr,
     )
     sys.exit(1)
