@@ -128,7 +128,7 @@ jobs:
           fetch-depth: 1
           persist-credentials: false
 
-      # Optional preset-scoped overlays (e.g. pa-gr/vauxite Clang 22). No-op for other sources.
+      # Optional preset-scoped overlays (e.g. pa-gr/calcite Clang 22). No-op for other sources.
       - name: Apply kernel source-local patches
         run: bash scripts/apply-kernel-source-patches.sh
 

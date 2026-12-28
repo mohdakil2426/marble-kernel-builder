@@ -14,8 +14,8 @@ presets = json.loads(Path("config/kernel-sources.json").read_text(encoding="utf-
 assert "pa-gr" in presets
 sp = presets["pa-gr"].get("source_patches") or {}
 assert sp.get("enabled") is True
-assert sp.get("dir") == "patches/kernel-sources/pa-gr/vauxite"
-assert "vauxite" in (sp.get("match_refs") or [])
+assert sp.get("dir") == "patches/kernel-sources/pa-gr/calcite"
+assert "calcite" in (sp.get("match_refs") or [])
 
 # Only pa-gr should have source_patches for now
 for name, preset in presets.items():
@@ -23,9 +23,9 @@ for name, preset in presets.items():
         continue
     assert not preset.get("source_patches"), f"{name} must not declare source_patches yet"
 
-series = Path("patches/kernel-sources/pa-gr/vauxite/series").read_text(encoding="utf-8")
+series = Path("patches/kernel-sources/pa-gr/calcite/series").read_text(encoding="utf-8")
 assert "0001-kvm-arm64-init-clidr-for-clang22.patch" in series
-patch = Path("patches/kernel-sources/pa-gr/vauxite/0001-kvm-arm64-init-clidr-for-clang22.patch")
+patch = Path("patches/kernel-sources/pa-gr/calcite/0001-kvm-arm64-init-clidr-for-clang22.patch")
 assert patch.is_file()
 text = patch.read_text(encoding="utf-8")
 assert "struct sys_reg_desc clidr = {0}" in text
@@ -53,7 +53,7 @@ out="$(
     bash scripts/apply-kernel-source-patches.sh
 )"
 echo "${out}" | grep -qi 'Skipping\|ref' || {
-  echo "FAIL: pa-gr non-vauxite ref should skip" >&2
+  echo "FAIL: pa-gr non-calcite ref should skip" >&2
   echo "${out}" >&2
   exit 1
 }
@@ -71,7 +71,7 @@ void kvm_sys_reg_table_init(void)
 }
 C
 
-KERNEL_SOURCE=pa-gr SOURCE_REF=vauxite KERNEL_DIR="${tmp}/ks" \
+KERNEL_SOURCE=pa-gr SOURCE_REF=calcite KERNEL_DIR="${tmp}/ks" \
   bash scripts/apply-kernel-source-patches.sh >/dev/null
 
 grep -q 'struct sys_reg_desc clidr = {0};' "${tmp}/ks/arch/arm64/kvm/sys_regs.c" || {
@@ -83,7 +83,7 @@ grep -q 'struct sys_reg_desc clidr = {0};' "${tmp}/ks/arch/arm64/kvm/sys_regs.c"
 # Reject path: tree without matching hunk
 mkdir -p "${tmp}/ks2/arch/arm64/kvm"
 echo '/* empty */' >"${tmp}/ks2/arch/arm64/kvm/sys_regs.c"
-if KERNEL_SOURCE=pa-gr SOURCE_REF=vauxite KERNEL_DIR="${tmp}/ks2" \
+if KERNEL_SOURCE=pa-gr SOURCE_REF=calcite KERNEL_DIR="${tmp}/ks2" \
   bash scripts/apply-kernel-source-patches.sh >/dev/null 2>&1; then
   echo "FAIL: mismatched tree should reject patch" >&2
   exit 1

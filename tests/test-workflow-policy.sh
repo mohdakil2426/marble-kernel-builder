@@ -164,8 +164,8 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   exit 1
 }
 
-[[ -f patches/kernel-sources/pa-gr/vauxite/series ]] || {
-  echo "FAIL: pa-gr vauxite patch series missing" >&2
+[[ -f patches/kernel-sources/pa-gr/calcite/series ]] || {
+  echo "FAIL: pa-gr calcite patch series missing" >&2
   exit 1
 }
 

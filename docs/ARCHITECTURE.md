@@ -363,11 +363,11 @@ Strategy: `fail-fast: false` so one manager failure does not cancel siblings.
 | `lineageos` | LineageOS | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | `gki_fragments` | LOS |
 | `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | `gki_fragments` | LOS |
 | `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | `gki_fragments` | LOS |
-| `pa-gr` | pa-gr | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` | `gki_fragments` | LOS |
+| `pa-gr` | pa-gr | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
 
 LOS presets recommend **`llvm-22.1.8`** (armv9 march flags rejected by Android clang-12 / `clang-r416183b`).
 
-**pa-gr note:** default `vauxite` includes an in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply may conflict — treat first CI runs as smoke tests.
+**pa-gr note:** default `calcite` (5.10.272) removed the in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply should no longer conflict, but treat the first CI run as a smoke test.
 
 ### 7.1.1 Source-local patches (optional, removable)
 
@@ -376,8 +376,8 @@ Some presets may declare `source_patches` in `kernel-sources.json`:
 ```json
 "source_patches": {
   "enabled": true,
-  "dir": "patches/kernel-sources/pa-gr/vauxite",
-  "match_refs": ["vauxite"]
+  "dir": "patches/kernel-sources/pa-gr/calcite",
+  "match_refs": ["calcite"]
 }
 ```
 
@@ -389,7 +389,7 @@ Some presets may declare `source_patches` in `kernel-sources.json`:
 | Failure | `patch` reject → hard fail (forces remove/update when upstream already fixed) |
 | Other presets | No-op |
 
-**Current:** `pa-gr` @ `vauxite` — Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
+**Current:** `pa-gr` @ `calcite` — Clang 22 KVM `clidr` init. See `patches/kernel-sources/pa-gr/README.md` for removal steps.
 
 ### 7.2 Defconfig modes
 

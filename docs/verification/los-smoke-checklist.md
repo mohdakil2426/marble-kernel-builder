@@ -52,7 +52,7 @@ Do **not** claim LOS product readiness until device boot is recorded.
 | Input | Value |
 |-------|--------|
 | `kernel_source` | `pa-gr` |
-| default ref | `vauxite` (`source_ref` empty) |
+| default ref | `calcite` (`source_ref` empty) |
 | `toolchain` | `auto` → `llvm-22.1.8` |
 | `lto` | `thin` first; `full` only as experiment (free-runner OOM risk) |
 | `build_kernelsu_next` | `true` |
@@ -61,7 +61,7 @@ Do **not** claim LOS product readiness until device boot is recorded.
 
 **Expect ZIP:** `AK3_marble_LOS_pa-gr_ksunext-..._susfs-v2.2.0_rN.zip`
 
-**Risk:** `vauxite` may ship in-tree KernelSU (`KernelSU` submodule / `drivers/kernelsu`) — manager apply can fail or double-apply; treat first green/fail as CI signal only.
+**Risk:** `calcite` removed the in-tree KernelSU (`drivers/kernelsu`), so manager apply should be clean; the source-local Clang 22 KVM patch still applies. Treat the first green/fail as CI signal only.
 
 ```text
 run: (paste)

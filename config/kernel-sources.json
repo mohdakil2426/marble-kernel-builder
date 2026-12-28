@@ -72,7 +72,7 @@
     "display": "pa-gr",
     "author": "pa-gr",
     "repo": "pa-gr/android_kernel_xiaomi_sm8450",
-    "default_ref": "vauxite",
+    "default_ref": "calcite",
     "rom_label": "pa-gr",
     "rom_family": "los",
     "rom_support": "pa-gr / LOS-based custom ROMs only",
@@ -85,12 +85,12 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "pa-gr SM8450 marble kernel (default branch vauxite). GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr (remove when upstream fixed). vauxite may ship in-tree KernelSU — smoke-test manager apply.",
+    "notes": "pa-gr SM8450 marble kernel (default branch calcite, 5.10.272, no in-tree KernelSU). GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr (remove when upstream fixed).",
     "source_patches": {
       "enabled": true,
-      "dir": "patches/kernel-sources/pa-gr/vauxite",
-      "match_refs": ["vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Disable or delete when pa-gr/vauxite includes equivalent fix."
+      "dir": "patches/kernel-sources/pa-gr/calcite",
+      "match_refs": ["calcite"],
+      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Disable or delete when pa-gr/calcite includes equivalent fix."
     }
   }
 }

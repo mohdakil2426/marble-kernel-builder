@@ -121,7 +121,7 @@ Presets are named after the project that maintains the tree. Selected from the `
 | **`lineageos`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`pa-gr`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`pa-gr`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 
 > [!WARNING]
 > **ROM family is not interchangeable.** A `melt` build is for **stock HyperOS**. The four LOS-family builds are for **LineageOS-based custom ROMs only**. Flashing across families is the most common way to bootloop this device.
@@ -160,9 +160,9 @@ A preset may carry patches applied **to the CI checkout only**, never pushed ups
 
 | Preset | Patch | Why |
 |---|---|---|
-| `pa-gr` @ `vauxite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/vauxite/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
+| `pa-gr` @ `calcite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/calcite/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
 
-Delete the patch directory once upstream ships an equivalent fix. `pa-gr@vauxite` may also ship **in-tree KernelSU** — smoke-test manager apply before trusting a root build from it.
+Delete the patch directory once upstream ships an equivalent fix. `pa-gr@calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr smoke build first.
 
 </details>
 

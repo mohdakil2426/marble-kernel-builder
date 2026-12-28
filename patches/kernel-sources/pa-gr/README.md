@@ -9,12 +9,12 @@ kernel repo.
 | Gate | Value |
 |------|--------|
 | Preset | `KERNEL_SOURCE=pa-gr` only |
-| Branch / ref | `match_refs` in `config/kernel-sources.json` (default: `vauxite`) |
+| Branch / ref | `match_refs` in `config/kernel-sources.json` (default: `calcite`) |
 | When | After kernel checkout, **before** manager / SUSFS apply |
 
 Other presets (`melt`, `lineageos`, …) never load this directory.
 
-## Current series (`vauxite/`)
+## Current series (`calcite/`)
 
 | Patch | Why |
 |-------|-----|
@@ -22,13 +22,13 @@ Other presets (`melt`, `lineageos`, …) never load this directory.
 
 ## When to remove
 
-1. Upstream `vauxite` (or whatever `default_ref` is) already contains the init / rework, **or**
+1. Upstream `calcite` (or whatever `default_ref` is) already contains the init / rework, **or**
 2. Patch no longer applies cleanly (hunk reject) because the tree moved past the issue, **or**
 3. You change `default_ref` to a tree that builds with LLVM 22 without this line.
 
 Then:
 
-1. Delete the patch file and update `vauxite/series` (or remove the dir).
+1. Delete the patch file and update `calcite/series` (or remove the dir).
 2. Set `source_patches.enabled` to `false` in `config/kernel-sources.json` for `pa-gr`, or drop the block.
 3. Re-run a pa-gr smoke build.
 
