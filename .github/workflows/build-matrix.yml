@@ -4,31 +4,31 @@ on:
   workflow_dispatch:
     inputs:
       build_source_melt:
-        description: "Source: Melt (Stock HyperOS)"
+        description: "src. Melt · melt-rebase · HyperOS"
         type: boolean
         default: true
       build_source_lineageos:
-        description: "Source: LineageOS (LOS ROMs)"
+        description: "src. LineageOS · lineage-23.2 · LOS"
         type: boolean
         default: false
       build_source_evolution_x:
-        description: "Source: Evolution-X (LOS ROMs)"
+        description: "src. Evolution-X · cnb · LOS"
         type: boolean
         default: false
       build_source_aosp_pablo:
-        description: "Source: aosp-pablo (LOS ROMs)"
+        description: "src. aosp-pablo · 16 · LOS"
         type: boolean
         default: false
       build_source_pa_gr:
-        description: "Source: pa-gr calcite (LOS ROMs)"
+        description: "src. pa-gr · calcite · LOS"
         type: boolean
         default: false
       build_source_pa_gr_vauxite:
-        description: "Source: pa-gr vauxite (LOS ROMs, legacy)"
+        description: "src. pa-gr · vauxite · LOS (legacy)"
         type: boolean
         default: false
       build_source_all:
-        description: "Source: Build ALL kernel sources (includes pa-gr vauxite)"
+        description: "src. ALL · 6 presets"
         type: boolean
         default: false
       kernel_source:

@@ -257,13 +257,13 @@ flowchart LR
 
 | Input | Default | Description |
 |---|---|---|
-| `build_source_melt` | `true` | Source: Melt (Stock HyperOS) |
-| `build_source_lineageos` | `false` | Source: LineageOS (LOS ROMs) |
-| `build_source_evolution_x` | `false` | Source: Evolution-X (LOS ROMs) |
-| `build_source_aosp_pablo` | `false` | Source: aosp-pablo (LOS ROMs) |
-| `build_source_pa_gr` | `false` | Source: pa-gr calcite (LOS ROMs) |
-| `build_source_pa_gr_vauxite` | `false` | Source: pa-gr vauxite (LOS ROMs, legacy) |
-| `build_source_all` | `false` | Build ALL 6 source presets at once |
+| `build_source_melt` | `true` | src. Melt · melt-rebase · HyperOS |
+| `build_source_lineageos` | `false` | src. LineageOS · lineage-23.2 · LOS |
+| `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
+| `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
+| `build_source_pa_gr` | `false` | src. pa-gr · calcite · LOS |
+| `build_source_pa_gr_vauxite` | `false` | src. pa-gr · vauxite · LOS (legacy) |
+| `build_source_all` | `false` | src. ALL · 6 presets |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
 | `build_kernelsu` | `false` | KernelSU (no SUSFS) |
