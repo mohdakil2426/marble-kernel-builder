@@ -8,7 +8,7 @@ kernel repo.
 
 | Gate | Value |
 |------|--------|
-| Presets | `KERNEL_SOURCE=pa-gr-calcite` or `pa-gr-vauxite` (legacy) |
+| Presets | `KERNEL_SOURCE=pa-gr-calcite` or `pa-gr-vauxite` |
 | Branch / ref | `match_refs` in `config/kernel-sources.json` (`calcite` and `vauxite`) |
 | When | After kernel checkout, **before** manager / SUSFS apply |
 

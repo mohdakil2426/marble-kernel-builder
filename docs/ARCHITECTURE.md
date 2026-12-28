@@ -362,19 +362,21 @@ Strategy: `fail-fast: false` so one manager failure does not cancel siblings.
 
 ### 7.1 Presets (`config/kernel-sources.json`)
 
-| ID | Display | Repo | Default ref | Defconfig mode | ROM family |
-|----|---------|------|-------------|----------------|------------|
-| `melt` | Melt | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | `single` → `marble_defconfig` | HyperOS |
-| `lineageos-23.2` | LineageOS (23.2) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | `gki_fragments` | LOS |
-| `lineageos-24.0` | LineageOS (24.0) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | `gki_fragments` | LOS |
-| `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | `gki_fragments` | LOS |
-| `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | `gki_fragments` | LOS |
-| `pa-gr-calcite` | pa-gr (calcite) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | `gki_fragments` | LOS |
-| `pa-gr-vauxite` | pa-gr (vauxite) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` (legacy) | `gki_fragments` | LOS |
+| ID | Display | Repo | Default ref | Kernel version | Defconfig mode | ROM family |
+|----|---------|------|-------------|----------------|----------------|------------|
+| `melt` | Melt | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | 5.10.266 | `single` → `marble_defconfig` | HyperOS |
+| `lineageos-23.2` | LineageOS (23.2) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | 5.10.269 | `gki_fragments` | LOS |
+| `lineageos-24.0` | LineageOS (24.0) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | 5.10.276 | `gki_fragments` | LOS |
+| `evolution-x` | Evolution-X | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | 5.10.269 | `gki_fragments` | LOS |
+| `aosp-pablo` | aosp-pablo | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | 5.10.260 | `gki_fragments` | LOS |
+| `pa-gr-calcite` | pa-gr (calcite) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | 5.10.272 | `gki_fragments` | LOS |
+| `pa-gr-vauxite` | pa-gr (vauxite) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` | 5.10.245 | `gki_fragments` | LOS |
+
+Kernel versions were read from each branch HEAD's top-level `Makefile` (verified 2026-12-29; `EXTRAVERSION` empty). Branch tips are mutable and exact commits are recorded per build in `build-info`.
 
 LOS presets recommend **`llvm-22.1.8`** (armv9 march flags rejected by Android clang-12 / `clang-r416183b`).
 
-**pa-gr note:** default `calcite` (5.10.272) removed the in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply should no longer conflict, but treat the first CI run as a smoke test. The legacy `pa-gr-vauxite` preset pins `vauxite` (5.10.245), which still carries in-tree KernelSU — expect manager-apply conflicts there and smoke-test it separately.
+**pa-gr note:** default `calcite` (5.10.272) removed the in-tree `KernelSU` submodule / `drivers/kernelsu`. Out-of-tree manager apply should no longer conflict, but treat the first CI run as a smoke test. The `pa-gr-vauxite` preset pins `vauxite` (5.10.245), which still carries in-tree KernelSU — expect manager-apply conflicts there and smoke-test it separately.
 
 ### 7.1.1 Source-local patches (optional, removable)
 

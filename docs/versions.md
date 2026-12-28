@@ -1,16 +1,16 @@
 # Verified Defaults
 
-Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — branch-explicit preset IDs: `lineageos-23.2`, `lineageos-24.0`, `pa-gr-calcite`, `pa-gr-vauxite`).
+Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — upstream kernel versions re-verified for all 7 presets; branch-explicit preset IDs: `lineageos-23.2`, `lineageos-24.0`, `pa-gr-calcite`, `pa-gr-vauxite`).
 
 | Component | Repo | Default Ref | Version / Commit |
 |---|---|---|---|
-| Kernel source (`melt`) | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | HyperOS / Melt marble source (`marble_defconfig`) |
-| Kernel source (`lineageos-23.2`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | LOS GKI fragments (`gki_defconfig` + marble vendor configs); 5.10.269 |
-| Kernel source (`lineageos-24.0`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | LOS GKI fragments (`gki_defconfig` + marble vendor configs); 5.10.276 |
-| Kernel source (`evolution-x`) | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | LOS-family GKI fragments for Evolution X / custom LOS |
-| Kernel source (`aosp-pablo`) | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | LOS-family GKI fragments (GitHub org aosp-pablo) |
-| Kernel source (`pa-gr-calcite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | LOS-family GKI fragments; 5.10.272; no in-tree KernelSU; shared Clang 22 KVM source patch still applied |
-| Kernel source (`pa-gr-vauxite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` | Legacy LOS-family GKI fragments; 5.10.245; in-tree KernelSU present (smoke-test manager apply); shared Clang 22 KVM source patch still applied |
+| Kernel source (`melt`) | `mohdakil2426/android_kernel_xiaomi_marble` | `melt-rebase` | 5.10.266 @ `fb35f6d7056c12ea62094aee45ea10bf903dec37`; HyperOS / Melt marble source (`marble_defconfig`) |
+| Kernel source (`lineageos-23.2`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-23.2` | 5.10.269 @ `490755fcc6ccddb2fe73e66d3d76af0eda226372`; LOS GKI fragments (`gki_defconfig` + marble vendor configs) |
+| Kernel source (`lineageos-24.0`) | `LineageOS/android_kernel_xiaomi_sm8450` | `lineage-24.0` | 5.10.276 @ `c8a438af4960ec4e41c6d5f6eb442f5d2d0cd1f0`; LOS GKI fragments (`gki_defconfig` + marble vendor configs) |
+| Kernel source (`evolution-x`) | `Evolution-X-Devices/kernel_xiaomi_sm8450` | `cnb` | 5.10.269 @ `658b84f13496fa94659905e5f29b31cfde41d0ce`; LOS-family GKI fragments for Evolution X / custom LOS |
+| Kernel source (`aosp-pablo`) | `aosp-pablo/android_kernel_xiaomi_sm8450` | `16` | 5.10.260 @ `4e354f24a224a4c272910a7ae62b624eed2cf1d0`; LOS-family GKI fragments (GitHub org aosp-pablo) |
+| Kernel source (`pa-gr-calcite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `calcite` | 5.10.272 @ `bc534501fbe404b729fd174e6d1ad60541cd2f51`; LOS-family GKI fragments; no in-tree KernelSU; shared Clang 22 KVM source patch still applied |
+| Kernel source (`pa-gr-vauxite`) | `pa-gr/android_kernel_xiaomi_sm8450` | `vauxite` | 5.10.245 @ `3d3d00760bbec882cd79a939c5a48ff162ef6570`; LOS-family GKI fragments; in-tree KernelSU present (smoke-test manager apply); shared Clang 22 KVM source patch still applied |
 | Android kernel Clang | `https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86` | `master-kernel-build-2021` | commit `6e3223f76384455acde43affde3df0ea9df66c0d`; sparse path `clang-r416183b`, matching `build.config.common` |
 | LLVM experimental | `https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-Linux-X64.tar.xz` | `llvmorg-22.1.8` | SHA-256 `df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384`; selectable with `toolchain=llvm-22.1.8` |
 | AnyKernel3 | `osm0sis/AnyKernel3` | commit `dca9dc370838d919d56c1f59ec78b27a14a72c68` | Immutable packaging template |
@@ -24,7 +24,7 @@ Last updated: **2026-12-29** (branch `feature/kernel-sources-refresh` — branch
 | SukiSU Ultra + SUSFS | `SukiSU-Ultra/SukiSU-Ultra` | `builtin` | Official branch with manager-side SUSFS support |
 | ReSukiSU | `ReSukiSU/ReSukiSU` | `main` | Official branch with manager-side SUSFS support |
 
-The workflow resolves branch, tag, and commit inputs to exact commits at run time and records them in `release/build-info.txt`. For SUSFS, the user chooses `susfs_version=latest` (default, tracks upstream branch HEAD), `susfs_version=v2.2.0` (pinned stable), `susfs_version=v2.1.0` (legacy pin), or `susfs_version=custom`. Custom mode uses `susfs_ref` and verifies `susfs_expected_version` when provided.
+Kernel-source versions above were read from each branch HEAD's top-level `Makefile` (`VERSION.PATCHLEVEL.SUBLEVEL`; `EXTRAVERSION` is empty) and verified against upstream on **2026-12-29**. Branch tips are mutable and may advance; the workflow resolves branch, tag, and commit inputs to exact commits at run time and records them in `release/build-info.txt`. For SUSFS, the user chooses `susfs_version=latest` (default, tracks upstream branch HEAD), `susfs_version=v2.2.0` (pinned stable), `susfs_version=v2.1.0` (legacy pin), or `susfs_version=custom`. Custom mode uses `susfs_ref` and verifies `susfs_expected_version` when provided.
 
 Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo`, `pa-gr-calcite`, and `pa-gr-vauxite` are for LOS-based custom ROMs only. In `build-matrix.yml`, users can select any combination of kernel source presets (LineageOS and pa-gr via their branch dropdowns) or `build_source_all` and root managers to build a full multi-source multi-manager matrix in a single workflow run.
 

@@ -30,6 +30,7 @@
 <p>
   <a href="#-quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
   <a href="#-kernel-sources"><b>Sources</b></a> &nbsp;·&nbsp;
+  <a href="#-kernel-versions"><b>Versions</b></a> &nbsp;·&nbsp;
   <a href="#-managers--susfs"><b>Managers</b></a> &nbsp;·&nbsp;
   <a href="#-how-a-build-runs"><b>Pipeline</b></a> &nbsp;·&nbsp;
   <a href="#-flashing"><b>Flashing</b></a> &nbsp;·&nbsp;
@@ -75,7 +76,7 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 
 | | Capability |
 |:---:|---|
-| 🧬 | **7 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo, pa-gr (calcite / vauxite, legacy) |
+| 🧬 | **7 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo, pa-gr (calcite / vauxite) |
 | 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU Ultra, ReSukiSU, or clean no-root |
 | 🛡️ | **Optional SUSFS** — pinned `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
@@ -123,7 +124,7 @@ Presets are named after the project that maintains the tree. Select them with th
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`pa-gr-calcite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`pa-gr-vauxite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` *(legacy)* | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`pa-gr-vauxite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 
 > [!WARNING]
 > **ROM family is not interchangeable.** A `melt` build is for **stock HyperOS**. The LOS-family builds are for **LineageOS-based custom ROMs only**. Flashing across families is the most common way to bootloop this device.
@@ -164,9 +165,27 @@ A preset may carry patches applied **to the CI checkout only**, never pushed ups
 |---|---|---|
 | `pa-gr-calcite` · `pa-gr-vauxite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/shared/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
 
-Delete the patch directory once upstream ships an equivalent fix. `pa-gr-calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr-calcite smoke build first. The legacy `pa-gr-vauxite` preset still carries in-tree KernelSU (5.10.245), so smoke-test manager apply there too.
+Delete the patch directory once upstream ships an equivalent fix. `pa-gr-calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr-calcite smoke build first. The `pa-gr-vauxite` preset still carries in-tree KernelSU (5.10.245), so smoke-test manager apply there too.
 
 </details>
+
+---
+
+## 🌿 Kernel versions
+
+Base kernel versions read from each upstream branch's top-level `Makefile` at branch HEAD, verified **2026-12-29**. Branch tips are mutable; every CI run records the exact resolved commit in `build-info.txt` / `build-info.json`.
+
+| Preset | Branch | Kernel | Defconfig mode |
+|---|---|---|---|
+| **`melt`** | `melt-rebase` | **5.10.266** | `marble_defconfig` (single) |
+| **`lineageos-23.2`** | `lineage-23.2` | **5.10.269** | GKI + fragments |
+| **`lineageos-24.0`** | `lineage-24.0` | **5.10.276** | GKI + fragments |
+| **`evolution-x`** | `cnb` | **5.10.269** | GKI + fragments |
+| **`aosp-pablo`** | `16` | **5.10.260** | GKI + fragments |
+| **`pa-gr-calcite`** | `calcite` | **5.10.272** | GKI + fragments |
+| **`pa-gr-vauxite`** | `vauxite` | **5.10.245** | GKI + fragments |
+
+`EXTRAVERSION` is empty on all branches; `CONFIG_LOCALVERSION` from the defconfig may still append a suffix in the built kernel. Exact verified commits are listed in [`docs/versions.md`](docs/versions.md).
 
 ---
 

@@ -9,7 +9,7 @@
     "rom_support": "Official Xiaomi stock HyperOS only",
     "defconfig_mode": "single",
     "defconfig": "marble_defconfig",
-    "notes": "Existing HyperOS-oriented Melt-based marble source. Default for stock HyperOS."
+    "notes": "Existing HyperOS-oriented Melt-based marble source (5.10.266). Default for stock HyperOS."
   },
   "lineageos-23.2": {
     "display": "LineageOS (23.2)",
@@ -66,7 +66,7 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "Evolution-X device org SM8450 kernel for marble. Prefer clean branches without in-tree KSU. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "Evolution-X device org SM8450 kernel for marble (5.10.269). Prefer clean branches without in-tree KSU. Needs llvm-22.1.8 (armv9 flags)."
   },
   "aosp-pablo": {
     "display": "aosp-pablo",
@@ -85,7 +85,7 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development, 5.10.260). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
   "pa-gr-calcite": {
     "display": "pa-gr (calcite)",
@@ -109,7 +109,7 @@
       "enabled": true,
       "dir": "patches/kernel-sources/pa-gr/shared",
       "match_refs": ["calcite", "vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and legacy vauxite. Disable or delete when pa-gr includes equivalent fix."
+      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and vauxite. Disable or delete when pa-gr includes equivalent fix."
     }
   },
   "pa-gr-vauxite": {
@@ -119,7 +119,7 @@
     "default_ref": "vauxite",
     "rom_label": "pa-gr",
     "rom_family": "los",
-    "rom_support": "pa-gr legacy vauxite / LOS-based custom ROMs only",
+    "rom_support": "pa-gr vauxite / LOS-based custom ROMs only",
     "defconfig_mode": "gki_fragments",
     "base_defconfig": "gki_defconfig",
     "config_fragments": [
@@ -129,12 +129,12 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "pa-gr SM8450 marble kernel legacy branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr-calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
+    "notes": "pa-gr SM8450 marble kernel branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr-calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
     "source_patches": {
       "enabled": true,
       "dir": "patches/kernel-sources/pa-gr/shared",
       "match_refs": ["calcite", "vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and legacy vauxite. Disable or delete when pa-gr includes equivalent fix."
+      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and vauxite. Disable or delete when pa-gr includes equivalent fix."
     }
   }
 }
