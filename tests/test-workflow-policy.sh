@@ -154,6 +154,15 @@ for preset in melt lineageos evolution_x aosp_pablo; do
     exit 1
   }
 done
+if ! awk '
+  /^      build_source_melt:/ { in_block=1 }
+  in_block && /^      build_source_lineageos:/ { exit }
+  in_block && /default: false/ { ok=1 }
+  END { exit(ok ? 0 : 1) }
+' "${matrix}"; then
+  echo "FAIL: build_source_melt must default to false in the workflow UI" >&2
+  exit 1
+fi
 grep -Fq 'build_source_pa_gr_branch:' "${matrix}" || {
   echo "FAIL: matrix workflow missing pa-gr branch selector" >&2
   exit 1
@@ -177,8 +186,8 @@ grep -Fq 'build_source_all:' "${matrix}" || {
   exit 1
 }
 for separator in manager config; do
-  grep -Fq "ui_separator_${separator}:" "${matrix}" || {
-    echo "FAIL: matrix workflow missing UI separator input: ui_separator_${separator}" >&2
+  grep -Fq "ui_separator_${separator}_fake_button:" "${matrix}" || {
+    echo "FAIL: matrix workflow missing UI separator input: ui_separator_${separator}_fake_button" >&2
     exit 1
   }
 done

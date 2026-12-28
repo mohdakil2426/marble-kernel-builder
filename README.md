@@ -107,7 +107,7 @@ Run it. When the job is green, download the artifact and flash the `.zip`.
 </table>
 
 > [!TIP]
-> **First time here?** Keep `src. Melt` ticked with `build_none` and `lto=thin`. That is the fastest path to a known-good, no-root kernel and proves your flash workflow before root enters the picture. Then follow the [safe build order](#-safe-build-order).
+> **First time here?** Tick `src. Melt` with `build_none` and `lto=thin`. That is the fastest path to a known-good, no-root kernel and proves your flash workflow before root enters the picture. Then follow the [safe build order](#-safe-build-order).
 
 ---
 
@@ -257,20 +257,20 @@ flowchart LR
 
 | Input | Default | Description |
 |---|---|---|
-| `build_source_melt` | `true` | src. Melt · melt-rebase · HyperOS |
+| `build_source_melt` | `false` | src. Melt · melt-rebase · HyperOS |
 | `build_source_lineageos` | `false` | src. LineageOS · lineage-23.2 · LOS |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
 | `build_source_aosp_pablo` | `false` | src. aosp-pablo · 16 · LOS |
 | `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | `false` | src. ALL · 6 presets |
-| `ui_separator_manager` | `false` | Visual separator only — ignored by the build |
+| `ui_separator_manager_fake_button` | `false` | Visual separator only — ignored by the build |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
 | `build_kernelsu` | `false` | KernelSU (no SUSFS) |
 | `build_kernelsu_next` | `false` | KernelSU-Next |
 | `build_sukisu_ultra` | `false` | SukiSU Ultra |
 | `build_resukisu` | `false` | ReSukiSU |
-| `ui_separator_config` | `false` | Visual separator only — ignored by the build |
+| `ui_separator_config_fake_button` | `false` | Visual separator only — ignored by the build |
 | `enable_susfs` | `false` | Applies to KSU-Next, SukiSU Ultra, ReSukiSU |
 | `susfs_version` | `latest` | `latest` · `v2.2.0` · `v2.1.0` · `custom` |
 | `susfs_ref` | *(empty)* | Branch/tag/commit — only with `custom` |

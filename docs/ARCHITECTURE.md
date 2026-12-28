@@ -277,13 +277,13 @@ Parallel matrix builds of different managers share the group key only when those
 
 | Input | Type | Default | Notes |
 |-------|------|---------|-------|
-| `build_source_melt` … `build_source_aosp_pablo` | boolean | `melt=true` | Select one or more kernel source presets |
+| `build_source_melt` … `build_source_aosp_pablo` | boolean | all false | Select one or more kernel source presets |
 | `build_source_pa_gr_branch` | choice | `none` | pa-gr branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | boolean | false | Build all 6 source presets at once |
-| `ui_separator_manager` | boolean | false | Visual separator only; ignored by generator |
+| `ui_separator_manager_fake_button` | boolean | false | Visual separator only; ignored by generator |
 | `source_ref` | string | empty | Override preset branch/tag/commit |
 | `build_none` … `build_resukisu` | boolean | false | Select one or more root managers |
-| `ui_separator_config` | boolean | false | Visual separator only; ignored by generator |
+| `ui_separator_config_fake_button` | boolean | false | Visual separator only; ignored by generator |
 | `build_scope` | choice | `image-only` | `image-only` · `full` |
 | `toolchain` | choice | `android-r416183b` | Or `llvm-22.1.8` (required for LOS armv9) |
 | `lto` | choice | `thin` | `none` · `thin` · `full` |
