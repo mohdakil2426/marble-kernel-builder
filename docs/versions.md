@@ -78,7 +78,7 @@ Notes:
 
 - **Melt / HyperOS** keeps LTO enabled (default `thin`) with Android `clang-r416183b`.
 - **LOS-family** presets (`lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo-16`, `aosp-pablo-17`) should use `toolchain=llvm-22.1.8` and `lto=thin` on free runners; the workflow enables swap and caps parallelism to reduce OOM risk. `lto=full` is experimental on free runners (OOM risk).
-- Ccache: **4 GiB** (Android clang) / **6 GiB** (LLVM 22) + `ccache -c` cleanup, content-based compiler checks, `CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"` default (opt-in via `ccache_compress`), scoped `v5` keys (`marble-builder-ccache-v5-…`), multi-level restore-keys (manager → source → repo+defconfig → base).
+- Ccache: **4 GiB** (Android clang) / **6 GiB** (LLVM 22) + `ccache -c` cleanup, content-based compiler checks, `ENABLE_CCACHE_COMPRESS="${ENABLE_CCACHE_COMPRESS:-false}"` default (opt-in via `ccache_compress`, `CCACHE_COMPRESS` unset for `ccache >=4`), scoped `v5` keys (`marble-builder-ccache-v5-…`), multi-level restore-keys (manager → source → repo+defconfig → base).
 - Cache backend: default **`GHCR + ORAS v1.5.0`** (`marble-cache`; push isolated to `jobs.save-cache` with `packages: write`; one-time GitHub UI step: switch package visibility to **Public** after first push), with **`gha`** fallback option.
 - ThinLTO: separate cache (`marble-builder-thinlto-v2-…`) for `~/.cache/thinlto` when `lto=thin`, wired via make-line `LD=` wrapper with `--thinlto-cache-policy=cache_size_bytes=2g:cache_size_files=100000` so Linux 5.10 does not override it under `LLVM=1`.
 - LLVM 22.1.8: slim `77.5 MiB` `kernel.org` PGO toolchain fetched directly inside `Prepare build environment` without cold cache save race.

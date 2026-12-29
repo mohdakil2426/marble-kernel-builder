@@ -117,7 +117,7 @@ jobs:
       KERNEL_DIR: kernel-source
       CCACHE_DIR: /home/runner/.ccache
       USE_CCACHE: ${{ inputs.enable_ccache }}
-      CCACHE_COMPRESS: ${{ inputs.ccache_compress }}
+      ENABLE_CCACHE_COMPRESS: ${{ inputs.ccache_compress }}
       TOOLCHAIN: ${{ inputs.toolchain }}
       LTO: ${{ inputs.lto }}
       ANDROID_CLANG_BIN: ${{ github.workspace }}/android-clang/clang-r416183b/bin

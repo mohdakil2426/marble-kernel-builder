@@ -188,10 +188,18 @@ grep -Fq -- '--thinlto-cache-policy=cache_size_bytes=2g:cache_size_files=100000'
   exit 1
 }
 
-grep -Fq 'CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"' scripts/build-kernel.sh || {
-  echo "FAIL: CCACHE_COMPRESS must default to false in build-kernel.sh" >&2
+grep -Fq 'ENABLE_CCACHE_COMPRESS="${ENABLE_CCACHE_COMPRESS:-false}"' scripts/build-kernel.sh || {
+  echo "FAIL: ENABLE_CCACHE_COMPRESS must default to false in build-kernel.sh" >&2
   exit 1
 }
+grep -Fq 'unset CCACHE_COMPRESS' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh must unset CCACHE_COMPRESS before invoking ccache" >&2
+  exit 1
+}
+if grep -Eq '^[[:space:]]+CCACHE_COMPRESS:' "${core}"; then
+  echo "FAIL: build-core.yml must not export CCACHE_COMPRESS directly (ccache rejects \"false\")" >&2
+  exit 1
+fi
 
 grep -Fq 'compression_level=1' scripts/build-kernel.sh || {
   echo "FAIL: ccache compression_level=1 should be configured when supported" >&2

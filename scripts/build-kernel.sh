@@ -53,8 +53,10 @@ if [[ "${USE_CCACHE}" == "true" ]] && command -v ccache >/dev/null 2>&1; then
   else
     ccache -M 4G
   fi
-  CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"
-  if [[ "${CCACHE_COMPRESS}" == "true" ]]; then
+  # Never leave CCACHE_COMPRESS="false" in env: ccache >=4 treats "false" as invalid.
+  ENABLE_CCACHE_COMPRESS="${ENABLE_CCACHE_COMPRESS:-false}"
+  unset CCACHE_COMPRESS
+  if [[ "${ENABLE_CCACHE_COMPRESS}" == "true" ]]; then
     ccache -o compression=true
     # compression_level is supported on modern ccache; ignore if unavailable.
     ccache -o compression_level=1 2>/dev/null || true

@@ -2,7 +2,7 @@
 
 **Audience:** maintainers, contributors, and agents working on CI, packaging, or policy.  
 **Scope:** how `marble-kernel-builder` designs and runs builds — not how to flash a phone (see [README](../README.md)).  
-**Aligned with:** branch `feature/kernel-sources-refresh` (Phase 0–3 + optimization batch + Run #59 hardening: `setup`-level shared refs & `susfs4ksu` bundle, per-family `melt`/`los` lanes, batched `finalize` attest 30→1 VM, generic `in_tree_ksu` guard & `allow_in_tree_ksu_conflicts` override, `GHCR + ORAS v1.5.0` cache backend with isolated `jobs.save-cache`, `AnyKernel3` cache/bake, consolidated `~13` steps, resilient `timeout 300 git fetch` kernel checkout, live `Telemetry:` logging, `metadata.py` trailing `-dirty` strip, deduplicated matrix source cards with folded `ccache -s` and telemetry columns, `ccache` `4G`/`6G` cap + `ccache -c` + `CCACHE_COMPRESS=false`, ThinLTO cache policy, and `maintenance.yml`).
+**Aligned with:** branch `feature/kernel-sources-refresh` (Phase 0–3 + optimization batch + Run #59 hardening: `setup`-level shared refs & `susfs4ksu` bundle, per-family `melt`/`los` lanes, batched `finalize` attest 30→1 VM, generic `in_tree_ksu` guard & `allow_in_tree_ksu_conflicts` override, `GHCR + ORAS v1.5.0` cache backend with isolated `jobs.save-cache`, `AnyKernel3` cache/bake, consolidated `~13` steps, resilient `timeout 300 git fetch` kernel checkout, live `Telemetry:` logging, `metadata.py` trailing `-dirty` strip, deduplicated matrix source cards with folded `ccache -s` and telemetry columns, `ccache` `4G`/`6G` cap + `ccache -c` + `ENABLE_CCACHE_COMPRESS=false`, ThinLTO cache policy, and `maintenance.yml`).
 
 ---
 
@@ -307,7 +307,7 @@ Parallel matrix builds of different managers share the group key only when those
 | `lto` | choice | `thin` | `none` · `thin` · `full` |
 | `enable_ccache` | boolean | true | Object cache layer |
 | `cache_backend` | choice | `ghcr-oras` | Cache backend: `ghcr-oras` (GHCR + ORAS `v1.5.0`) or `gha` fallback |
-| `ccache_compress` | boolean | false | Enable `CCACHE_COMPRESS` (default `false` for speed) |
+| `ccache_compress` | boolean | false | Enable `ENABLE_CCACHE_COMPRESS` (default `false` for speed) |
 | `create_draft_release` | boolean | false | ZIP-only draft on full success |
 | `allow_in_tree_ksu_conflicts` | boolean | false | Allow external managers on sources marked `in_tree_ksu` |
 | `use_env_container` | boolean | false | Opt into pre-built GHCR `marble-env-*` containers via `fromJSON` `null` fallback |
@@ -672,7 +672,7 @@ Historical note: permanent “force LTO off” for Melt was intentionally **remo
 |---------|--------|
 | Size | **4 GiB** (Android clang) · **6 GiB** (LLVM 22) + `ccache -c` cleanup |
 | Compiler check | `CCACHE_COMPILERCHECK=content` |
-| Compression | `CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"` (opt-in via `ccache_compress`; `compression_level=1` when enabled) |
+| Compression | `ENABLE_CCACHE_COMPRESS="${ENABLE_CCACHE_COMPRESS:-false}"` with `unset CCACHE_COMPRESS` (opt-in via `ccache_compress`; `compression_level=1` when enabled) |
 | Key prefix | `marble-builder-ccache-v5-…` |
 
 **Exact key hierarchy** (most specific first for restore-keys fallback):

@@ -296,7 +296,7 @@ flowchart LR
 | `build_scope` | `image-only` | `image-only` or `full` |
 | `enable_ccache` | `true` | Object cache + ThinLTO cache when `lto=thin` |
 | `cache_backend` | `ghcr-oras` | Cache backend: `ghcr-oras` (default, GHCR + ORAS `v1.5.0`) or `gha` fallback |
-| `ccache_compress` | `false` | Optional ccache compression (`CCACHE_COMPRESS`, default `false` for speed) |
+| `ccache_compress` | `false` | Optional ccache compression (`ENABLE_CCACHE_COMPRESS`, default `false` for speed) |
 | `create_draft_release` | `false` | ZIP-only draft release after a fully green run |
 | `allow_in_tree_ksu_conflicts` | `false` | Allow external managers on sources marked `in_tree_ksu` |
 | `use_env_container` | `false` | Run builds inside pre-built GHCR `marble-env-*` containers (requires merging `build-env-images.yml` to `main`, running it once, and flipping images Public) |
@@ -325,7 +325,7 @@ Live GitHub `ubuntu-24.04` runners expose ~4 vCPUs and ~15 GiB RAM (smaller runn
 | Parallelism | `JOBS=$(nproc)` (4 on live runners); optional `JOBS_CAP` env override |
 | ThinLTO | `--thinlto-jobs=2`, cache at `~/.cache/thinlto` (`cache_size_bytes=2g:cache_size_files=100000`) via make-line `LD=` wrapper |
 | Object cache | Default **`GHCR + ORAS v1.5.0`** (`marble-cache`) via isolated `jobs.save-cache`; `gha` fallback |
-| `ccache` tuning | **`4G`** (Android Clang) / **`6G`** (LLVM 22) + `ccache -c` cleanup; `CCACHE_COMPRESS=false` default (opt-in via `ccache_compress`) |
+| `ccache` tuning | **`4G`** (Android Clang) / **`6G`** (LLVM 22) + `ccache -c` cleanup; `ENABLE_CCACHE_COMPRESS=false` default (opt-in via `ccache_compress`; `CCACHE_COMPRESS` unset for `ccache >=4`) |
 | `AnyKernel3` | Cached via `Restore AnyKernel3 cache` (`actions/cache@v6.1.0`) and baked in `docker/Dockerfile.marble-env` (`ANYKERNEL3_REF`, `safe.directory`) |
 | LLVM 22.1.8 | Slim `kernel.org` tarball fetched directly inside `Prepare build environment` (no cold cache save race) |
 | Seed-and-fan-out | Per-family `seed-melt`/`seed-los` warm ccache + ThinLTO; `fanout-melt`/`fanout-los` restore read-only |
