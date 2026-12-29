@@ -53,6 +53,6 @@ full_out="$(
   LTO=full \
   bash scripts/validate-inputs.sh 2>&1
 )" || fail "validation rejected LTO=full"
-echo "${full_out}" | grep -q '::warning::' || fail "LTO=full should emit ::warning:: for free runners"
+grep -q '::warning::' <<<"${full_out}" || fail "LTO=full should emit ::warning:: for free runners"
 
 echo "LTO policy tests passed"

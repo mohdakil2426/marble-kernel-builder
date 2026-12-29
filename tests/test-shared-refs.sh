@@ -45,6 +45,7 @@ ln -sf "${mock_bin}/sleep" "${no_gh_bin}/sleep"
   # retry skips permanent 404 after 1 attempt
   count_file="${tmp_dir}/retry.count"
   : > "${count_file}"
+  # shellcheck disable=SC2329
   fail_404() {
     local n=0
     [[ -s "${count_file}" ]] && n="$(cat "${count_file}")"
@@ -128,8 +129,7 @@ echo "FAIL: curl must not be called when matching oras is installed" >&2
 exit 99
 EOF
 chmod +x "${fail_curl_bin}/curl"
-PATH="${fail_curl_bin}:${PATH}" ORAS_INSTALL_DIR="${oras_dir}" bash scripts/install-oras.sh |
-  grep -Fq "already installed" || {
+grep -Fq "already installed" < <(PATH="${fail_curl_bin}:${PATH}" ORAS_INSTALL_DIR="${oras_dir}" bash scripts/install-oras.sh) || {
   echo "FAIL: install-oras.sh did not short-circuit on matching installed version" >&2
   exit 1
 }

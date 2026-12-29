@@ -122,6 +122,7 @@ clone_susfs_checkout() {
 
   validate_git_ref "${ref}" "SUSFS ref" || return 1
 
+  # shellcheck disable=SC2329
   _do_susfs_clone() {
     cleanup_dir "${dest}"
     mkdir -p "${dest}"

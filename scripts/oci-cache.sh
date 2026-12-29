@@ -57,14 +57,15 @@ sanitize_tag() {
 }
 
 build_oci_tag() {
-  local kind="$(sanitize_segment "${CACHE_KIND:-cache}")"
-  local toolchain="$(sanitize_segment "${TOOLCHAIN_ID:-}")"
-  local lto="$(sanitize_segment "${LTO_MODE:-}")"
-  local kernel_source="$(sanitize_segment "${KERNEL_SOURCE:-}")"
-  local repo_slug="$(sanitize_segment "${SOURCE_REPO_SLUG:-}")"
-  local source_ref="${SOURCE_REF:-}"
-  local default_ref="${DEFAULT_REF:-}"
-  local defconfig_hash="$(sanitize_segment "${DEFCONFIG_HASH:-}")"
+  local kind toolchain lto kernel_source repo_slug source_ref default_ref defconfig_hash
+  kind="$(sanitize_segment "${CACHE_KIND:-cache}")"
+  toolchain="$(sanitize_segment "${TOOLCHAIN_ID:-}")"
+  lto="$(sanitize_segment "${LTO_MODE:-}")"
+  kernel_source="$(sanitize_segment "${KERNEL_SOURCE:-}")"
+  repo_slug="$(sanitize_segment "${SOURCE_REPO_SLUG:-}")"
+  source_ref="${SOURCE_REF:-}"
+  default_ref="${DEFAULT_REF:-}"
+  defconfig_hash="$(sanitize_segment "${DEFCONFIG_HASH:-}")"
 
   local ref_seg=""
   if [[ -n "${source_ref}" && "${source_ref}" != "${default_ref}" ]]; then

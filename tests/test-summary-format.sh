@@ -126,15 +126,15 @@ from marble_lib.common import strip_cache_section
 sys.stdout.write(strip_cache_section(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")))
 PY
 )"
-if echo "${stripped}" | grep -Eq 'marble-ci-cache|Cache backend|Restore tier|ccache hit|ThinLTO hit'; then
+if grep -Eq 'marble-ci-cache|Cache backend|Restore tier|ccache hit|ThinLTO hit' <<<"${stripped}"; then
   echo "FAIL: stripped summary still contains CI cache section" >&2
   exit 1
 fi
-if echo "${stripped}" | grep -Eq '^## .*Cache$'; then
+if grep -Eq '^## .*Cache$' <<<"${stripped}"; then
   echo "FAIL: stripped summary still has Cache heading" >&2
   exit 1
 fi
-if ! echo "${stripped}" | grep -Eq 'Build Configuration|Credits'; then
+if ! grep -Eq 'Build Configuration|Credits' <<<"${stripped}"; then
   echo "FAIL: stripped summary lost main release content" >&2
   exit 1
 fi

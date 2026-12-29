@@ -25,7 +25,7 @@ out="$(
   KERNEL_SOURCE=melt SOURCE_REF=melt-rebase KERNEL_DIR="${tmp}/kernel-source" \
     bash scripts/apply-kernel-source-patches.sh
 )"
-echo "${out}" | grep -qi 'noop\|No source-local' || {
+grep -qi 'noop\|No source-local' <<<"${out}" || {
   echo "FAIL: melt should skip source patches" >&2
   echo "${out}" >&2
   exit 1
@@ -79,7 +79,7 @@ out="$(
     KERNEL_DIR="${tmp}/kernel-source" \
     bash scripts/apply-kernel-source-patches.sh
 )"
-echo "${out}" | grep -qi 'Skipping\|ref' || {
+grep -qi 'Skipping\|ref' <<<"${out}" || {
   echo "FAIL: synth-src non-matching ref should skip" >&2
   echo "${out}" >&2
   exit 1

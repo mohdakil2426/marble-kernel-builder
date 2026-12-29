@@ -154,7 +154,7 @@ missing_out="$(
   KERNEL_DIR="${missing_dir}" RESOLVED_REFS_FILE="${missing_refs}" \
     bash scripts/read-manager-build-metadata.sh 2>&1
 )"
-echo "${missing_out}" | grep -q '::warning::' || {
+grep -q '::warning::' <<<"${missing_out}" || {
   echo "FAIL: missing build.log should emit ::warning::" >&2
   exit 1
 }

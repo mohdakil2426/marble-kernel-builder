@@ -119,7 +119,7 @@ CACHE_DIR_PATH="${src_dir}" ARCHIVE_OUT="${good_archive}" bash scripts/oci-cache
   echo "FAIL: pack did not create non-empty archive" >&2
   exit 1
 }
-tar --zstd -tf "${good_archive}" | grep -q 'entry\.txt' || {
+grep -q 'entry\.txt' < <(tar --zstd -tf "${good_archive}") || {
   echo "FAIL: packed archive missing entry.txt" >&2
   exit 1
 }
@@ -229,10 +229,10 @@ PATH="${mock_bin}:${PATH}" MOCK_ORAS_MODE=404 \
   CACHE_IMAGE=ghcr.io/owner/marble-cache CACHE_TAG=test-tag CACHE_DIR_PATH="${target_dir}" \
   GITHUB_OUTPUT="${out_404}" \
   bash scripts/oci-cache.sh restore >/dev/null 2>"${err_404}"
-grep -Fq 'cache_hit=false' "${out_404}" && grep -Fq 'cache_restore_tier=miss' "${out_404}" || {
+if ! { grep -Fq 'cache_hit=false' "${out_404}" && grep -Fq 'cache_restore_tier=miss' "${out_404}"; }; then
   echo "FAIL: 404 should emit miss outputs" >&2
   exit 1
-}
+fi
 if grep -Fq '::warning::' "${err_404}"; then
   echo "FAIL: 404 miss should be silent (no ::warning::)" >&2
   cat "${err_404}" >&2
@@ -295,10 +295,10 @@ PATH="${mock_bin}:${PATH}" MOCK_ORAS_MODE=retry502 \
   echo "FAIL: transient 502 restore should retry and succeed on attempt 2" >&2
   exit 1
 }
-grep -Fq 'cache_hit=true' "${out_502}" && grep -Fq 'cache_restore_tier=exact' "${out_502}" || {
+if ! { grep -Fq 'cache_hit=true' "${out_502}" && grep -Fq 'cache_restore_tier=exact' "${out_502}"; }; then
   echo "FAIL: retried restore should emit exact hit outputs" >&2
   exit 1
-}
+fi
 [[ -f "${target_dir}/entry.txt" && ! -e "${target_dir}/existing.txt" ]] || {
   echo "FAIL: atomic swap did not replace target contents with extracted archive" >&2
   exit 1

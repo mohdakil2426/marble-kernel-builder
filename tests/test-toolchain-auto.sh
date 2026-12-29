@@ -15,19 +15,19 @@ cp "${repo_root}/scripts/resolve-kernel-source.sh" "${tmp_dir}/scripts/"
 cd "${tmp_dir}"
 
 out="$(KERNEL_SOURCE=lineageos-23.2 SOURCE_REF='' TOOLCHAIN=auto bash scripts/resolve-toolchain.sh)"
-echo "${out}" | grep -q 'TOOLCHAIN=llvm-22.1.8' || {
+grep -q 'TOOLCHAIN=llvm-22.1.8' <<<"${out}" || {
   echo "FAIL: LOS auto should resolve to llvm-22.1.8 (got: ${out})" >&2
   exit 1
 }
 
 out="$(KERNEL_SOURCE=melt SOURCE_REF='' TOOLCHAIN=auto bash scripts/resolve-toolchain.sh)"
-echo "${out}" | grep -Eq 'TOOLCHAIN=android-r416183b' || {
+grep -Eq 'TOOLCHAIN=android-r416183b' <<<"${out}" || {
   echo "FAIL: melt auto should resolve to android-r416183b (got: ${out})" >&2
   exit 1
 }
 
 out="$(KERNEL_SOURCE=lineageos-23.2 SOURCE_REF='' TOOLCHAIN=android-r416183b bash scripts/resolve-toolchain.sh)"
-echo "${out}" | grep -q 'TOOLCHAIN=android-r416183b' || {
+grep -q 'TOOLCHAIN=android-r416183b' <<<"${out}" || {
   echo "FAIL: explicit override should stick (got: ${out})" >&2
   exit 1
 }

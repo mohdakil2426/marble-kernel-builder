@@ -13,14 +13,14 @@ banner="$(
     bash scripts/package-anykernel.sh
 )"
 
-echo "${banner}" | grep -q 'Marble Kernel' || { echo "FAIL: missing title" >&2; exit 1; }
-echo "${banner}" | grep -q 'Family   : LOS' || { echo "FAIL: family" >&2; exit 1; }
-echo "${banner}" | grep -q 'Source   : lineageos-23.2' || { echo "FAIL: source" >&2; exit 1; }
-echo "${banner}" | grep -q 'Kernel   : 5.10.269' || { echo "FAIL: kernel version" >&2; exit 1; }
-echo "${banner}" | grep -q 'SUSFS    : v2.2.0' || { echo "FAIL: susfs" >&2; exit 1; }
-echo "${banner}" | grep -q 'LTO      : thin' || { echo "FAIL: lto" >&2; exit 1; }
+grep -q 'Marble Kernel' <<<"${banner}" || { echo "FAIL: missing title" >&2; exit 1; }
+grep -q 'Family   : LOS' <<<"${banner}" || { echo "FAIL: family" >&2; exit 1; }
+grep -q 'Source   : lineageos-23.2' <<<"${banner}" || { echo "FAIL: source" >&2; exit 1; }
+grep -q 'Kernel   : 5.10.269' <<<"${banner}" || { echo "FAIL: kernel version" >&2; exit 1; }
+grep -q 'SUSFS    : v2.2.0' <<<"${banner}" || { echo "FAIL: susfs" >&2; exit 1; }
+grep -q 'LTO      : thin' <<<"${banner}" || { echo "FAIL: lto" >&2; exit 1; }
 
-if echo "${banner}" | grep -q '██'; then
+if grep -q '██' <<<"${banner}"; then
   echo "FAIL: ASCII art must not appear in banner" >&2
   exit 1
 fi

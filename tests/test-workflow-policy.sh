@@ -83,7 +83,7 @@ for read_perm in 'contents: read' 'packages: read'; do
     exit 1
   }
 done
-if grep -v '^[[:space:]]*#' <<<"${build_job}" | grep -Eq 'contents: write|packages: write|id-token: write|attestations: write|actions/attest'; then
+if grep -Eq 'contents: write|packages: write|id-token: write|attestations: write|actions/attest' < <(grep -v '^[[:space:]]*#' <<<"${build_job}"); then
   echo "FAIL: jobs.build must not hold write/OIDC/attestation permissions or run actions/attest" >&2
   exit 1
 fi
@@ -122,7 +122,7 @@ do
     exit 1
   }
 done
-if grep -v '^[[:space:]]*#' <<<"${save_cache_job}" | grep -Eq 'contents: write|id-token: write|attestations: write'; then
+if grep -Eq 'contents: write|id-token: write|attestations: write' < <(grep -v '^[[:space:]]*#' <<<"${save_cache_job}"); then
   echo "FAIL: jobs.save-cache must not grant contents:write, id-token:write, or attestations:write" >&2
   exit 1
 fi
@@ -153,7 +153,7 @@ for cache_step in 'Save ccache (GHA)' 'Save ThinLTO cache (GHA)' 'Pack cache bun
     exit 1
   }
 done
-if grep -E 'Save ccache|Save ThinLTO cache|Pack cache bundle' -A6 "${core}" | grep -q 'success()'; then
+if grep -q 'success()' < <(grep -E 'Save ccache|Save ThinLTO cache|Pack cache bundle' -A6 "${core}"); then
   echo "FAIL: object-cache save must not be success()-only (partial compiles should persist)" >&2
   exit 1
 fi
@@ -566,7 +566,7 @@ do
     exit 1
   }
 done
-if grep -v '^[[:space:]]*#' <<<"${finalize_job}" | grep -Eq 'contents: write|packages: write'; then
+if grep -Eq 'contents: write|packages: write' < <(grep -v '^[[:space:]]*#' <<<"${finalize_job}"); then
   echo "FAIL: jobs.finalize must not grant contents:write or packages:write" >&2
   exit 1
 fi
@@ -581,7 +581,7 @@ release_job="$(awk '/^  release:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' 
   echo "FAIL: matrix workflow missing jobs.release block" >&2
   exit 1
 }
-if grep -v '^[[:space:]]*#' <<<"${release_job}" | grep -Eq 'id-token: write|attestations: write|packages: write'; then
+if grep -Eq 'id-token: write|attestations: write|packages: write' < <(grep -v '^[[:space:]]*#' <<<"${release_job}"); then
   echo "FAIL: jobs.release must stay isolated to contents:write only (plus actions:read)" >&2
   exit 1
 fi

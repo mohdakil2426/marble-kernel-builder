@@ -5,7 +5,6 @@ MANAGER="${MANAGER:-none}"
 KERNEL_DIR="${KERNEL_DIR:-kernel-source}"
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd "${script_dir}/.." && pwd)"
 
 if [[ "${MANAGER}" == "none" ]]; then
   echo "No manager selected"

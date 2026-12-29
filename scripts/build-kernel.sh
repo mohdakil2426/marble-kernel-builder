@@ -2,7 +2,6 @@
 set -euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd "${script_dir}/.." && pwd)"
 
 source config/marble.env
 
@@ -388,10 +387,10 @@ for file in System.map vmlinux; do
 done
 
 if [[ "${BUILD_SCOPE}" == "full" ]]; then
-  if find "${OUT_DIR}/arch/arm64/boot/dts" -name '*.dtb' -print -quit | grep -q .; then
+  if grep -q . < <(find "${OUT_DIR}/arch/arm64/boot/dts" -name '*.dtb' -print -quit); then
     find "${OUT_DIR}/arch/arm64/boot/dts" -name '*.dtb' -print0 | tar --null -T - -czf "${RELEASE_DIR}/dtbs.tar.gz"
   fi
-  if find "${OUT_DIR}" -name '*.ko' -print -quit | grep -q .; then
+  if grep -q . < <(find "${OUT_DIR}" -name '*.ko' -print -quit); then
     find "${OUT_DIR}" -name '*.ko' -print0 | tar --null -T - -czf "${RELEASE_DIR}/modules.tar.gz"
   fi
 fi
