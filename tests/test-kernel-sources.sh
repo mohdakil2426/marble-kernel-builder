@@ -17,6 +17,25 @@ assert_contains() {
   fi
 }
 
+# Exactly 6 presets (no pa-gr)
+"${PYTHON}" - <<'PY'
+import json
+from pathlib import Path
+
+presets = json.loads(Path("config/kernel-sources.json").read_text(encoding="utf-8"))
+expected = {
+    "melt",
+    "lineageos-23.2",
+    "lineageos-24.0",
+    "evolution-x",
+    "aosp-pablo-16",
+    "aosp-pablo-17",
+}
+assert set(presets) == expected, f"unexpected presets: {sorted(presets)}"
+assert len(presets) == 6, len(presets)
+assert "pa-gr-calcite" not in presets and "pa-gr-vauxite" not in presets
+PY
+
 # Default melt preset
 out="$(
   cd "${tmp_dir}"
@@ -41,9 +60,7 @@ for preset_repo in \
   "lineageos-24.0|LineageOS/android_kernel_xiaomi_sm8450|lineage-24.0|LineageOS" \
   "evolution-x|Evolution-X-Devices/kernel_xiaomi_sm8450|cnb|Evolution-X" \
   "aosp-pablo-16|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
-  "aosp-pablo-17|aosp-pablo/android_kernel_xiaomi_sm8450|17|aosp-pablo" \
-  "pa-gr-calcite|pa-gr/android_kernel_xiaomi_sm8450|calcite|pa-gr" \
-  "pa-gr-vauxite|pa-gr/android_kernel_xiaomi_sm8450|vauxite|pa-gr"
+  "aosp-pablo-17|aosp-pablo/android_kernel_xiaomi_sm8450|17|aosp-pablo"
 do
   IFS='|' read -r preset repo ref author <<<"${preset_repo}"
   out="$(
@@ -143,18 +160,6 @@ assert_name \
 assert_name \
   'AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_noroot_r9.zip' \
   KERNEL_SOURCE=aosp-pablo-17 ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
-  MANAGER=none ENABLE_SUSFS=false
-
-assert_name \
-  'AK3_marble_LOS_pa-gr-calcite_kver-5.10.272_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
-  KERNEL_SOURCE=pa-gr-calcite ROM_FAMILY=los KERNEL_VERSION=5.10.272 \
-  MANAGER=kernelsu-next ENABLE_SUSFS=true \
-  manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
-  susfs_reported_version=v2.2.0
-
-assert_name \
-  'AK3_marble_LOS_pa-gr-vauxite_kver-5.10.245_noroot_r9.zip' \
-  KERNEL_SOURCE=pa-gr-vauxite ROM_FAMILY=los KERNEL_VERSION=5.10.245 \
   MANAGER=none ENABLE_SUSFS=false
 
 echo "Kernel source preset tests passed"

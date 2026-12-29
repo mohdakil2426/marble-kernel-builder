@@ -40,21 +40,21 @@ assert [item["label"] for item in items] == [
 ]
 PY
 
-# Test BUILD_SOURCE_ALL (pa-gr-vauxite skipped for external manager due to in_tree_ksu guard)
+# Test BUILD_SOURCE_ALL (all 6 active presets)
 all_matrix="$(
   BUILD_SOURCE_ALL=true \
   BUILD_KERNELSU_NEXT=true \
   ENABLE_SUSFS=true \
   GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
-  bash scripts/generate-build-matrix.sh 2>/dev/null
+  bash scripts/generate-build-matrix.sh
 )"
 "${PYTHON}" - "${all_matrix}" <<'PY'
 import json
 import sys
 data = json.loads(sys.argv[1])
 sources = [item["kernel_source"] for item in data["include"]]
-assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo-16", "aosp-pablo-17", "pa-gr-calcite"], sources
+assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo-16", "aosp-pablo-17"], sources
 PY
 
 # Test lineageos branch selector (lineage-23.2 / lineage-24.0 / both)
@@ -119,39 +119,23 @@ if BUILD_SOURCE_AOSP_PABLO_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null
   exit 1
 fi
 
-# Test pa-gr branch selector (calcite / vauxite / both)
-for branch_spec in \
-  "calcite|pa-gr-calcite" \
-  "vauxite|pa-gr-vauxite" \
-  "both|pa-gr-calcite pa-gr-vauxite"
-do
-  IFS='|' read -r branch expected_sources <<<"${branch_spec}"
-  branch_matrix="$(
-    BUILD_SOURCE_PA_GR_BRANCH="${branch}" \
-    BUILD_NONE=true \
-    GITHUB_OUTPUT=/dev/null \
-    PYTHON="${PYTHON}" \
-    bash scripts/generate-build-matrix.sh
-  )"
-  "${PYTHON}" - "${branch_matrix}" "${expected_sources}" <<'PY'
-import json
-import sys
-data = json.loads(sys.argv[1])
-expected = sys.argv[2].split()
-assert [item["kernel_source"] for item in data["include"]] == expected
-assert all(item["manager"] == "none" for item in data["include"])
-PY
-done
-
-# Invalid pa-gr branch must fail
-if BUILD_SOURCE_PA_GR_BRANCH=broken BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
-  bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
-  echo "FAIL: invalid pa-gr branch should be rejected" >&2
+# Removed BUILD_SOURCE_PA_GR_BRANCH env must fail cleanly as no source selected
+pa_gr_err="${TMPDIR:-/tmp}/matrix-gen-pagr-err.$$"
+trap 'rm -f "${pa_gr_err}"' EXIT
+if BUILD_SOURCE_PA_GR_BRANCH=calcite BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>"${pa_gr_err}"; then
+  echo "FAIL: removed BUILD_SOURCE_PA_GR_BRANCH should not select a source" >&2
   exit 1
 fi
+grep -q 'No kernel sources selected' "${pa_gr_err}" || {
+  echo "FAIL: removed BUILD_SOURCE_PA_GR_BRANCH should fail with 'No kernel sources selected'" >&2
+  cat "${pa_gr_err}" >&2
+  exit 1
+}
 
 # The old KERNEL_SOURCE shortcut env must no longer select sources
-if KERNEL_SOURCE=pa-gr-calcite BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+if KERNEL_SOURCE=lineageos-23.2 BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
   bash scripts/generate-build-matrix.sh >/dev/null 2>&1; then
   echo "FAIL: removed KERNEL_SOURCE shortcut should not select a source" >&2
   exit 1
@@ -211,16 +195,37 @@ assert outputs["has_susfs"] == "false", outputs
 assert outputs["unique_managers"] == "", outputs
 PY
 
-# Empty matrix after pa-gr-vauxite in_tree_ksu skip must fail cleanly
-empty_err="${TMPDIR:-/tmp}/matrix-gen-empty-err.$$"
-trap 'rm -f "${ksun_err}" "${ksun_out}" "${none_out}" "${empty_err}"' EXIT
-if BUILD_SOURCE_PA_GR_BRANCH=vauxite \
+# Generic in_tree_ksu guard tested against a temporary synthetic kernel-sources.json fixture
+ksu_tmp="$(mktemp -d)"
+empty_err="${ksu_tmp}/empty.err"
+ksu_all_err="${ksu_tmp}/all.err"
+trap 'rm -f "${pa_gr_err}" "${ksun_err}" "${ksun_out}" "${none_out}"; rm -rf "${ksu_tmp}"' EXIT
+mkdir -p "${ksu_tmp}/config" "${ksu_tmp}/scripts"
+cp "${repo_root}/config/managers.json" "${ksu_tmp}/config/"
+cp "${repo_root}/scripts/marble.py" "${ksu_tmp}/scripts/"
+cp -R "${repo_root}/scripts/marble_lib" "${ksu_tmp}/scripts/"
+cp "${repo_root}/scripts/generate-build-matrix.sh" "${ksu_tmp}/scripts/"
+"${PYTHON}" - "${repo_root}/config/kernel-sources.json" "${ksu_tmp}/config/kernel-sources.json" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+data = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+data["melt"]["in_tree_ksu"] = True
+Path(sys.argv[2]).write_text(json.dumps(data, indent=2), encoding="utf-8")
+PY
+
+# Empty matrix after synthetic in_tree_ksu skip must fail cleanly
+if (
+  cd "${ksu_tmp}"
+  BUILD_SOURCE_MELT=true \
   BUILD_KERNELSU_NEXT=true \
   ENABLE_SUSFS=false \
   GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
-  bash scripts/generate-build-matrix.sh >/dev/null 2>"${empty_err}"; then
-  echo "FAIL: pa-gr-vauxite with only external manager should fail when conflicts are disallowed" >&2
+  bash scripts/generate-build-matrix.sh
+) >/dev/null 2>"${empty_err}"; then
+  echo "FAIL: in_tree_ksu source with only external manager should fail when conflicts are disallowed" >&2
   exit 1
 fi
 grep -q 'No compatible (source, manager) pairs remain' "${empty_err}" || {
@@ -229,10 +234,60 @@ grep -q 'No compatible (source, manager) pairs remain' "${empty_err}" || {
   exit 1
 }
 
-# All 8 sources x all 5 managers with ENABLE_SUSFS=true -> 36 entries (pa-gr-vauxite keeps only none)
-all_mgr_err="${TMPDIR:-/tmp}/matrix-gen-all-err.$$"
-all_mgr_out="${TMPDIR:-/tmp}/matrix-gen-all-out.$$"
-trap 'rm -f "${ksun_err}" "${ksun_out}" "${none_out}" "${empty_err}" "${all_mgr_err}" "${all_mgr_out}"' EXIT
+# Synthetic in_tree_ksu source skips external managers in all-sources matrix (26 entries vs 30 with override)
+ksu_all_matrix="$(
+  cd "${ksu_tmp}"
+  BUILD_SOURCE_ALL=true \
+  BUILD_NONE=true \
+  BUILD_KERNELSU=true \
+  BUILD_KERNELSU_NEXT=true \
+  BUILD_SUKISU_NOVA=true \
+  BUILD_BAKASU=true \
+  ENABLE_SUSFS=true \
+  GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh 2>"${ksu_all_err}"
+)"
+grep -q '::warning::.*melt includes in-tree KernelSU' "${ksu_all_err}" || {
+  echo "FAIL: synthetic in_tree_ksu matrix should warn when skipping melt external managers" >&2
+  cat "${ksu_all_err}" >&2
+  exit 1
+}
+"${PYTHON}" - "${ksu_all_matrix}" <<'PY'
+import json
+import sys
+items = json.loads(sys.argv[1])["include"]
+assert len(items) == 26, f"expected 26 entries with synthetic in_tree_ksu on melt, got {len(items)}"
+melt_items = [item for item in items if item["kernel_source"] == "melt"]
+assert len(melt_items) == 1 and melt_items[0]["manager"] == "none", melt_items
+PY
+
+ksu_override_matrix="$(
+  cd "${ksu_tmp}"
+  BUILD_SOURCE_ALL=true \
+  BUILD_NONE=true \
+  BUILD_KERNELSU=true \
+  BUILD_KERNELSU_NEXT=true \
+  BUILD_SUKISU_NOVA=true \
+  BUILD_BAKASU=true \
+  ENABLE_SUSFS=true \
+  ALLOW_IN_TREE_KSU_CONFLICTS=true \
+  GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh 2>/dev/null
+)"
+"${PYTHON}" - "${ksu_override_matrix}" <<'PY'
+import json
+import sys
+items = json.loads(sys.argv[1])["include"]
+assert len(items) == 30, f"expected 30 entries with ALLOW_IN_TREE_KSU_CONFLICTS=true, got {len(items)}"
+melt_items = [item for item in items if item["kernel_source"] == "melt"]
+assert len(melt_items) == 5, melt_items
+PY
+
+# All 6 active sources x all 5 managers with ENABLE_SUSFS=true -> 30 entries
+all_mgr_err="${ksu_tmp}/all-mgr.err"
+all_mgr_out="${ksu_tmp}/all-mgr.out"
 all_mgr_matrix="$(
   BUILD_SOURCE_ALL=true \
   BUILD_NONE=true \
@@ -253,19 +308,12 @@ grep -q '::warning::kernelsu does not support SUSFS in config/managers.json; bui
   echo "FAIL: all-managers + SUSFS should warn for kernelsu" >&2
   exit 1
 }
-grep -q '::warning::.*pa-gr-vauxite' "${all_mgr_err}" || {
-  echo "FAIL: all-managers should warn when skipping pa-gr-vauxite in_tree_ksu conflicts" >&2
-  cat "${all_mgr_err}" >&2
-  exit 1
-}
 "${PYTHON}" - "${all_mgr_matrix}" "${all_mgr_out}" <<'PY'
 import json
 import sys
 data = json.loads(sys.argv[1])
 items = data["include"]
-assert len(items) == 36, f"expected 36 entries, got {len(items)}"
-vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
-assert len(vauxite) == 1 and vauxite[0]["manager"] == "none", vauxite
+assert len(items) == 30, f"expected 30 entries, got {len(items)}"
 for item in items:
     if item["manager"] in ("none", "kernelsu"):
         assert item["enable_susfs"] == "false", item
@@ -289,43 +337,20 @@ required_keys = [
 for key in required_keys:
     assert key in outputs, f"missing GITHUB_OUTPUT key: {key}"
 
-assert outputs["total_jobs"] == "36", outputs["total_jobs"]
+assert outputs["total_jobs"] == "30", outputs["total_jobs"]
 assert outputs["has_fanout"] == "true"
 assert outputs["has_seed_melt"] == "true"
 assert outputs["has_fanout_melt"] == "true"
 assert outputs["has_seed_los"] == "true"
 assert outputs["has_fanout_los"] == "true"
 assert outputs["has_susfs"] == "true"
-assert len(json.loads(outputs["seed_matrix"])["include"]) == 8
-assert len(json.loads(outputs["fanout_matrix"])["include"]) == 28
+assert len(json.loads(outputs["seed_matrix"])["include"]) == 6
+assert len(json.loads(outputs["fanout_matrix"])["include"]) == 24
 assert len(json.loads(outputs["seed_melt_matrix"])["include"]) == 1
 assert len(json.loads(outputs["fanout_melt_matrix"])["include"]) == 4
-assert len(json.loads(outputs["seed_los_matrix"])["include"]) == 7
-assert len(json.loads(outputs["fanout_los_matrix"])["include"]) == 24
+assert len(json.loads(outputs["seed_los_matrix"])["include"]) == 5
+assert len(json.loads(outputs["fanout_los_matrix"])["include"]) == 20
 assert outputs["unique_managers"] == "bakasu,kernelsu,kernelsu-next,sukisu-nova", outputs["unique_managers"]
-PY
-
-# Override ALLOW_IN_TREE_KSU_CONFLICTS=true yields all 40 entries
-override_matrix="$(
-  BUILD_SOURCE_ALL=true \
-  BUILD_NONE=true \
-  BUILD_KERNELSU=true \
-  BUILD_KERNELSU_NEXT=true \
-  BUILD_SUKISU_NOVA=true \
-  BUILD_BAKASU=true \
-  ENABLE_SUSFS=true \
-  ALLOW_IN_TREE_KSU_CONFLICTS=true \
-  GITHUB_OUTPUT=/dev/null \
-  PYTHON="${PYTHON}" \
-  bash scripts/generate-build-matrix.sh 2>/dev/null
-)"
-"${PYTHON}" - "${override_matrix}" <<'PY'
-import json
-import sys
-items = json.loads(sys.argv[1])["include"]
-assert len(items) == 40, f"expected 40 entries with override, got {len(items)}"
-vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
-assert len(vauxite) == 5, vauxite
 PY
 
 echo "Matrix generator tests passed"

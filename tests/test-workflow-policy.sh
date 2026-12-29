@@ -52,6 +52,11 @@ required_core_patterns=(
   'scripts/write-build-info-json.sh'
   'kernel-source/release/zip-audit.txt'
   'name=marble-flash-${ARTIFACT_LABEL}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}'
+  'GIT_TERMINAL_PROMPT=0'
+  'GIT_HTTP_LOW_SPEED_LIMIT=1000'
+  'GIT_HTTP_LOW_SPEED_TIME=60'
+  'timeout 300'
+  'Telemetry:'
 )
 
 for pattern in "${required_core_patterns[@]}"; do
@@ -305,18 +310,8 @@ if grep -Eq '^      build_source_aosp_pablo:' "${matrix}"; then
   echo "FAIL: aosp-pablo should use the branch selector, not a checkbox" >&2
   exit 1
 fi
-grep -Fq 'build_source_pa_gr_branch:' "${matrix}" || {
-  echo "FAIL: matrix workflow missing pa-gr branch selector" >&2
-  exit 1
-}
-for branch_opt in none calcite vauxite both; do
-  grep -Fq -- "- ${branch_opt}" "${matrix}" || {
-    echo "FAIL: pa-gr branch selector missing option: ${branch_opt}" >&2
-    exit 1
-  }
-done
-if grep -Eq '^      build_source_pa_gr:|^      build_source_pa_gr_vauxite:' "${matrix}"; then
-  echo "FAIL: pa-gr should use the branch selector, not separate checkboxes" >&2
+if grep -Eq 'build_source_pa_gr_branch|BUILD_SOURCE_PA_GR_BRANCH' "${matrix}"; then
+  echo "FAIL: removed pa-gr branch selector must not remain in build-matrix.yml" >&2
   exit 1
 fi
 if grep -Eq '^      kernel_source:$|inputs\.kernel_source' "${matrix}"; then
@@ -325,6 +320,10 @@ if grep -Eq '^      kernel_source:$|inputs\.kernel_source' "${matrix}"; then
 fi
 grep -Fq 'build_source_all:' "${matrix}" || {
   echo "FAIL: matrix workflow missing build_source_all checkbox" >&2
+  exit 1
+}
+grep -Fq 'src. ALL · 6 presets' "${matrix}" || {
+  echo "FAIL: build_source_all description should say 'src. ALL · 6 presets'" >&2
   exit 1
 }
 for mgr_input in build_sukisu_nova build_bakasu; do
@@ -399,15 +398,6 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   exit 1
 }
 
-[[ -f patches/kernel-sources/pa-gr/shared/series ]] || {
-  echo "FAIL: pa-gr shared patch series missing" >&2
-  exit 1
-}
-
-grep -Fq 'BUILD_SOURCE_PA_GR_BRANCH: ${{ inputs.build_source_pa_gr_branch }}' "${matrix}" || {
-  echo "FAIL: matrix workflow does not wire the pa-gr branch selector to the generator" >&2
-  exit 1
-}
 grep -Fq 'BUILD_SOURCE_LINEAGEOS_BRANCH: ${{ inputs.build_source_lineageos_branch }}' "${matrix}" || {
   echo "FAIL: matrix workflow does not wire the lineageos branch selector to the generator" >&2
   exit 1
@@ -843,8 +833,8 @@ input_count="$(awk '
   in_inputs && /^      [a-z0-9_]+:/ { count++ }
   END { print count+0 }
 ' "${matrix}")"
-[[ "${input_count}" -eq 23 ]] || {
-  echo "FAIL: expected 23 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
+[[ "${input_count}" -eq 22 ]] || {
+  echo "FAIL: expected 22 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
   exit 1
 }
 concurrency_block="$(awk '/^concurrency:/{f=1; next} f && /^[a-z]/{exit} f' "${matrix}")"

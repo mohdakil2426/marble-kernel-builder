@@ -103,6 +103,11 @@ def cmd_parse_manager_log(_args: argparse.Namespace) -> int:
             if m:
                 parsed["manager_supported_line"] = m.group(1).strip().replace(", ", ",")
 
+    if parsed["manager_build_version_name"]:
+        parsed["manager_build_version_name"] = re.sub(
+            r"-dirty$", "", parsed["manager_build_version_name"]
+        )
+
     existing_lines: list[str] = []
     existing_values: dict[str, str] = {}
     if refs_file.is_file():

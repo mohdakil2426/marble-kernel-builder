@@ -35,6 +35,8 @@ from .common import (
 
 
 def _mgr_version_only(info: dict[str, str]) -> str:
+    if (info.get("manager") or "") == "none":
+        return "—"
     version = info.get("manager_build_version_name") or info.get("manager_build_tag") or info.get("manager_tag") or ""
     if not version and info.get("manager_commit"):
         version = short_commit(info["manager_commit"])
@@ -76,6 +78,72 @@ def _config_group_key(info: dict[str, str]) -> tuple[str, str, str, str, str]:
         info.get("lto") or "thin",
         info.get("susfs_commit", ""),
     )
+
+
+def _source_config_key(info: dict[str, str]) -> tuple[str, str, str, str]:
+    return (
+        info.get("kernel_source") or "melt",
+        info.get("source_commit", ""),
+        info.get("toolchain", ""),
+        info.get("lto") or "thin",
+    )
+
+
+def _format_group_susfs_summary(group_recs: list[dict[str, Any]]) -> str:
+    counts: dict[tuple[bool, str, str, str, str], int] = {}
+    for rec in group_recs:
+        r_info = rec["info"]
+        enabled = r_info.get("enable_susfs") == "true"
+        disp = (r_info.get("susfs_reported_version") or r_info.get("susfs_version") or "") if enabled else ""
+        if enabled and disp:
+            key = (
+                True,
+                disp,
+                r_info.get("susfs_kernel_branch", ""),
+                r_info.get("susfs_commit", ""),
+                r_info.get("susfs_url", ""),
+            )
+        else:
+            key = (False, "Disabled", "", "", "")
+        counts[key] = counts.get(key, 0) + 1
+
+    if len(counts) == 1:
+        (enabled, disp, branch, commit, url) = next(iter(counts))
+        if not enabled:
+            return "Disabled"
+        return f"`{disp}` · `{branch}` · [`{short_commit(commit)}`]({url})"
+
+    disp_counts: dict[str, int] = {}
+    for enabled, disp, _branch, _commit, _url in counts:
+        if enabled:
+            disp_counts[disp] = disp_counts.get(disp, 0) + 1
+
+    ordered = sorted(counts.items(), key=lambda kv: (not kv[0][0], kv[0][1], kv[0][3]))
+    parts: list[str] = []
+    for (enabled, disp, _branch, commit, _url), cnt in ordered:
+        unit = "build" if cnt == 1 else "builds"
+        if enabled:
+            if disp_counts.get(disp, 0) > 1 and commit:
+                parts.append(f"`{disp}` (`{short_commit(commit)}`, {cnt} {unit})")
+            else:
+                parts.append(f"`{disp}` ({cnt} {unit})")
+        else:
+            parts.append(f"Disabled ({cnt} {unit})")
+    return " · ".join(parts)
+
+
+def _format_telemetry_cells(info: dict[str, str]) -> tuple[str, str, str]:
+    jobs_raw = (info.get("jobs_used") or "").strip()
+    jobs_cell = f"`{jobs_raw}`" if jobs_raw else "—"
+    rss_raw = (info.get("peak_rss_mb") or "").strip()
+    rss_cell = f"{rss_raw} MB" if rss_raw.isdigit() else "—"
+    thin_bytes_raw = (info.get("thinlto_cache_bytes") or "").strip()
+    thin_size_cell = (
+        format_byte_size(int(thin_bytes_raw))
+        if thin_bytes_raw.isdigit() and int(thin_bytes_raw) > 0
+        else "—"
+    )
+    return jobs_cell, rss_cell, thin_size_cell
 
 
 def _format_source_display(info: dict[str, str]) -> str:
@@ -198,6 +266,7 @@ def generate_matrix_summary(
 
     records: list[dict[str, Any]] = []
     groups: dict[tuple[str, str, str, str, str], list[dict[str, Any]]] = {}
+    source_groups: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
     unique_source_ids: dict[str, dict[str, str]] = {}
     unique_rom_supports: list[str] = []
 
@@ -212,6 +281,7 @@ def generate_matrix_summary(
         records.append(rec)
         gkey = _config_group_key(info)
         groups.setdefault(gkey, []).append(rec)
+        source_groups.setdefault(_source_config_key(info), []).append(rec)
         ks_id = info.get("kernel_source") or "melt"
         unique_source_ids.setdefault(ks_id, info)
         r_sup = info.get("rom_support", "")
@@ -500,7 +570,7 @@ def generate_matrix_summary(
                 "",
             ]
         )
-        for group_recs in groups.values():
+        for group_recs in source_groups.values():
             g_info = group_recs[0]["info"]
             g_title = _format_source_display(g_info)
             g_id = g_info.get("kernel_source") or "melt"
@@ -514,7 +584,14 @@ def generate_matrix_summary(
                     "|:---|:---|",
                 ]
             )
-            _append_group_config_rows(lines, g_info, build_scope, len(group_recs), row_label="builds")
+            _append_group_config_rows(
+                lines,
+                g_info,
+                build_scope,
+                len(group_recs),
+                row_label="builds",
+                susfs_summary=_format_group_susfs_summary(group_recs),
+            )
             lines.append("")
 
     lines.extend(["", "---", "", SUMMARY_CACHE_START, "## 💾 Cache", ""])
@@ -523,15 +600,15 @@ def generate_matrix_summary(
     if multi_group:
         lines.extend(
             [
-                "| Source | Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
-                "|:---|:---|:---:|:---:|:---:|:---:|:---:|",
+                "| Source | Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate | Jobs | Peak RSS | ThinLTO size |",
+                "|:---|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|",
             ]
         )
     else:
         lines.extend(
             [
-                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
-                "|:---|:---:|:---:|:---:|:---:|:---:|",
+                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate | Jobs | Peak RSS | ThinLTO size |",
+                "|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|",
             ]
         )
     for rec in records:
@@ -542,16 +619,25 @@ def generate_matrix_summary(
         ccache = info.get("ccache_hit") or "unknown"
         thin = info.get("thinlto_cache_hit") or "n/a"
         rate = format_ccache_hits(rec["dir"] / "ccache-stats.txt")
+        jobs_cell, rss_cell, thin_size_cell = _format_telemetry_cells(info)
         if multi_group:
             src_name = _format_source_display(info)
             lines.append(
-                f"| **{src_name}** | **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} |"
+                f"| **{src_name}** | **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} | {jobs_cell} | {rss_cell} | {thin_size_cell} |"
             )
         else:
             lines.append(
-                f"| **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} |"
+                f"| **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} | {jobs_cell} | {rss_cell} | {thin_size_cell} |"
             )
     lines.append("")
+    build_word = "build" if len(records) == 1 else "builds"
+    lines.extend(
+        [
+            "<details>",
+            f"<summary><b>ccache -s details ({len(records)} {build_word})</b></summary>",
+            "",
+        ]
+    )
     for rec in records:
         info = rec["info"]
         display = manager_display_name(managers, info.get("manager", ""))
@@ -563,6 +649,7 @@ def generate_matrix_summary(
             else "(ccache-stats.txt not available)"
         )
         lines.extend([f"### ccache -s — {heading}", "", "```text", stats_text, "```", ""])
+    lines.extend(["</details>", ""])
     lines.extend([SUMMARY_CACHE_END, "---", "", "## 🔑 Managers", ""])
 
     if multi_group:
@@ -901,6 +988,7 @@ def _append_group_config_rows(
     *,
     row_label: str = "manager builds",
     expected_count: int | None = None,
+    susfs_summary: str | None = None,
 ) -> None:
     source_repo = info.get("source_repo", "")
     source_ref = info.get("source_ref", "")
@@ -959,7 +1047,9 @@ def _append_group_config_rows(
     lines.append(f"| 🔨 **Compiler** | `{clang_ver}` |")
     if clang_commit:
         lines.append(f"| 🧷 **Compiler commit** | `{short_commit(clang_commit)}` |")
-    if enable_susfs and susfs_display:
+    if susfs_summary is not None:
+        lines.append(f"| 🛡️ **SUSFS** | {susfs_summary} |")
+    elif enable_susfs and susfs_display:
         lines.append(
             f"| 🛡️ **SUSFS** | `{susfs_display}` · `{susfs_branch}` · [`{short_commit(susfs_commit)}`]({susfs_url}) |"
         )

@@ -23,8 +23,6 @@ ALL_PRESETS = [
     ("evolution-x", "LOS"),
     ("aosp-pablo-16", "LOS"),
     ("aosp-pablo-17", "LOS"),
-    ("pa-gr-calcite", "LOS"),
-    ("pa-gr-vauxite", "LOS"),
 ]
 
 _STRIP_ENV_PREFIXES = (
@@ -221,7 +219,7 @@ def _make_summary_artifact(
 
 
 class TestResolveSource(unittest.TestCase):
-    def test_all_eight_presets_resolve_with_expected_package_family(self) -> None:
+    def test_all_six_presets_resolve_with_expected_package_family(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             for preset, expected_family in ALL_PRESETS:
@@ -422,12 +420,9 @@ class TestMatrix(unittest.TestCase):
             self.assertIn("::warning::", proc.stderr)
             self.assertIn("none", proc.stderr)
             self.assertIn("kernelsu", proc.stderr)
-            self.assertIn("pa-gr-vauxite", proc.stderr)
 
             items = json.loads(proc.stdout)["include"]
-            self.assertEqual(len(items), 36)
-            vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
-            self.assertEqual([item["manager"] for item in vauxite], ["none"])
+            self.assertEqual(len(items), 30)
             for item in items:
                 if item["manager"] in ("none", "kernelsu"):
                     self.assertEqual(item["enable_susfs"], "false", msg=item)
@@ -450,9 +445,11 @@ class TestMatrix(unittest.TestCase):
                 "has_fanout_los",
                 "has_susfs",
                 "unique_managers",
+                "total_jobs",
             ):
                 self.assertIn(key, outputs, msg=f"missing GITHUB_OUTPUT key: {key}")
 
+            self.assertEqual(outputs["total_jobs"], "30")
             self.assertEqual(outputs["has_seed_melt"], "true")
             self.assertEqual(outputs["has_fanout_melt"], "true")
             self.assertEqual(outputs["has_seed_los"], "true")
@@ -460,15 +457,47 @@ class TestMatrix(unittest.TestCase):
             self.assertEqual(outputs["has_susfs"], "true")
             self.assertEqual(len(json.loads(outputs["seed_melt_matrix"])["include"]), 1)
             self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 4)
-            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 7)
-            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 24)
+            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 5)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 20)
             self.assertEqual(outputs["unique_managers"], "bakasu,kernelsu,kernelsu-next,sukisu-nova")
 
-    def test_allow_in_tree_ksu_conflicts_override_keeps_40(self) -> None:
+    def test_synthetic_in_tree_ksu_guard_and_override(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp) / "repo"
+            (tmp_root / "config").mkdir(parents=True)
+            (tmp_root / "config" / "managers.json").write_text(
+                (REPO_ROOT / "config" / "managers.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            sources = json.loads((REPO_ROOT / "config" / "kernel-sources.json").read_text(encoding="utf-8"))
+            sources["melt"]["in_tree_ksu"] = True
+            (tmp_root / "config" / "kernel-sources.json").write_text(json.dumps(sources), encoding="utf-8")
+
             gh_out = Path(tmp) / "github_output"
-            proc = _run_marble(
+            proc_skip = _run_marble(
                 "matrix",
+                cwd=tmp_root,
+                env=_clean_env(
+                    BUILD_SOURCE_ALL="true",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    BUILD_SUKISU_NOVA="true",
+                    BUILD_BAKASU="true",
+                    ENABLE_SUSFS="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc_skip.returncode, 0, msg=proc_skip.stderr + proc_skip.stdout)
+            self.assertIn("melt includes in-tree KernelSU", proc_skip.stderr)
+            items_skip = json.loads(proc_skip.stdout)["include"]
+            self.assertEqual(len(items_skip), 26)
+            melt_skip = [item for item in items_skip if item["kernel_source"] == "melt"]
+            self.assertEqual([item["manager"] for item in melt_skip], ["none"])
+
+            proc_override = _run_marble(
+                "matrix",
+                cwd=tmp_root,
                 env=_clean_env(
                     BUILD_SOURCE_ALL="true",
                     BUILD_NONE="true",
@@ -481,13 +510,14 @@ class TestMatrix(unittest.TestCase):
                     GITHUB_OUTPUT=str(gh_out),
                 ),
             )
-            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
-            items = json.loads(proc.stdout)["include"]
-            self.assertEqual(len(items), 40)
-            vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
-            self.assertEqual(len(vauxite), 5)
+            self.assertEqual(proc_override.returncode, 0, msg=proc_override.stderr + proc_override.stdout)
+            items_override = json.loads(proc_override.stdout)["include"]
+            self.assertEqual(len(items_override), 30)
+            melt_override = [item for item in items_override if item["kernel_source"] == "melt"]
+            self.assertEqual(len(melt_override), 5)
             outputs = _parse_plain_kv(gh_out)
-            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 28)
+            self.assertEqual(outputs["total_jobs"], "30")
+            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 4)
 
     def test_seed_and_fanout_with_none_across_two_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -732,6 +762,24 @@ class TestParseManagerLog(unittest.TestCase):
                 bakasu["manager_signature_hash"],
                 "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64",
             )
+
+    def test_strips_trailing_dirty_from_version_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stripped = self._run_case(
+                tmp_path,
+                "bakasu_dirty_suffix",
+                "-- BakaSU version code: 35354\n"
+                "-- BakaSU version name: v1.0.0-177b0144-dirty\n",
+            )
+            self.assertEqual(stripped["manager_build_version_name"], "v1.0.0-177b0144")
+
+            kept = self._run_case(
+                tmp_path,
+                "bakasu_non_trailing_dirty",
+                "-- BakaSU version name: v1.0.0-dirty@main\n",
+            )
+            self.assertEqual(kept["manager_build_version_name"], "v1.0.0-dirty@main")
 
 
 class TestPackageNameAndBanner(unittest.TestCase):
@@ -1116,8 +1164,91 @@ class TestMatrixSummary(unittest.TestCase):
                 "AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip",
                 "AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-177b0144-code35354_susfs-v2.2.0_r9.zip",
                 "100 / 100 (100.00%)",
+                "<details>\n<summary><b>ccache -s details (2 builds)</b></summary>",
             ):
                 self.assertIn(expected, text, msg=f"Missing {expected!r} in multi-source matrix-summary.md")
+
+    def test_deduplicated_source_cards_none_dash_and_telemetry_columns(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts_dir = Path(tmp) / "artifacts"
+            summary_path = Path(tmp) / "matrix-summary.md"
+
+            shared = dict(
+                kernel_source="lineageos-23.2",
+                kernel_source_display="LineageOS (23.2)",
+                kernel_source_author="LineageOS",
+                rom_support="LineageOS and LOS-based custom ROMs only",
+                package_family="LOS",
+                source_repo="LineageOS/android_kernel_xiaomi_sm8450",
+                source_ref="lineage-23.2",
+                source_commit="490755fcc6ccddb2fe73e66d3d76af0eda226372",
+                toolchain="llvm-22.1.8",
+                compiler_version="LLVM 22.1.8",
+                compiler_commit="",
+                defconfig_mode="gki_fragments",
+                defconfig="",
+                base_defconfig="gki_defconfig",
+            )
+            susfs_v240 = "6f9968f20f0afa11a21f40ed159262c3b3881c73"
+            specs = [
+                ("none", "", "", "", "", "", "false", "", "AK3_marble_LOS_lineageos-23.2_noroot_r10.zip"),
+                ("kernelsu", "tiann/KernelSU", "main", "a3958a6a", "33200", "v3.3.2", "false", "", "AK3_marble_LOS_lineageos-23.2_ksu_r10.zip"),
+                ("kernelsu-next", "pershoot/KernelSU-Next", "dev-susfs", "63da0cb8", "33500", "v3.4.2", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_ksunext_r10.zip"),
+                ("sukisu-nova", "SukiSU-Nova/SukiSU-Nova", "builtin", "4bec532d", "30201", "v3.0.0", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_nova_r10.zip"),
+                ("bakasu", "Baka-SU/BakaSU", "main", "177b0144", "35354", "v1.0.0", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_bakasu_r10.zip"),
+            ]
+            for idx, (mgr, mrepo, mref, mcommit, code, name, en_susfs, scommit, zname) in enumerate(specs):
+                adir = artifacts_dir / f"marble-flash-los-{mgr}-image-only-r10"
+                _make_summary_artifact(
+                    adir,
+                    **shared,
+                    manager=mgr,
+                    manager_repo=mrepo,
+                    manager_ref=mref,
+                    manager_commit=mcommit,
+                    build_code=code,
+                    build_name=name,
+                    zip_name=zname,
+                    enable_susfs=en_susfs,
+                    susfs_commit=scommit,
+                )
+                info_txt = adir / "build-info.txt"
+                content = info_txt.read_text(encoding="utf-8")
+                if en_susfs == "true":
+                    content = content.replace("susfs_version=v2.2.0", "susfs_version=v2.4.0").replace(
+                        "susfs_reported_version=v2.2.0", "susfs_reported_version=v2.4.0"
+                    )
+                if idx == 0:
+                    # Populated telemetry on first row
+                    content += "jobs_used=4\npeak_rss_mb=4096\nthinlto_cache_bytes=52428800\n"
+                info_txt.write_text(content, encoding="utf-8")
+
+            proc = _run_marble(
+                "matrix-summary",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(artifacts_dir),
+                    MATRIX_SUMMARY=str(summary_path),
+                    BUILD_SCOPE="image-only",
+                    GITHUB_RUN_NUMBER="10",
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            text = summary_path.read_text(encoding="utf-8")
+
+            # Deduplicated 4-tuple source card heading appears exactly once despite mixed SUSFS commits
+            self.assertEqual(text.count("### LineageOS (23.2) (`lineageos-23.2` · `llvm-22.1.8` · LTO `thin`)"), 1)
+            self.assertIn("`v2.4.0` (3 builds) · Disabled (2 builds)", text)
+            # Manager 'none' renders em-dash version
+            self.assertIn("| **LineageOS (23.2)** | **No Manager** | `—` | `—` | — | ✅ passed |", text)
+            # Folded ccache -s section
+            self.assertIn("<details>\n<summary><b>ccache -s details (5 builds)</b></summary>", text)
+            # Telemetry columns: header + populated row + '—' fallback row
+            self.assertIn(
+                "| Source | Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate | Jobs | Peak RSS | ThinLTO size |",
+                text,
+            )
+            self.assertIn("| `4` | 4096 MB | 50M |", text)
+            self.assertIn("| — | — | — |", text)
 
 
 class TestCommonHelpers(unittest.TestCase):
@@ -1219,27 +1350,51 @@ class TestExtraGuardsAndSummaries(unittest.TestCase):
             self.assertEqual(gh_out.read_text(encoding="utf-8"), "")
 
     def test_validate_inputs_in_tree_ksu_guard_and_override(self) -> None:
-        base = {
-            "KERNEL_SOURCE": "pa-gr-vauxite",
-            "SOURCE_REPO": "pa-gr/android_kernel_xiaomi_sm8450",
-            "SOURCE_REF": "vauxite",
-            "ENABLE_SUSFS": "false",
-            "BUILD_SCOPE": "image-only",
-            "LTO": "thin",
-        }
-        proc_fail = _run_marble("validate-inputs", env=_clean_env(**base, MANAGER="kernelsu-next"))
-        self.assertNotEqual(proc_fail.returncode, 0)
-        self.assertIn("in-tree KernelSU", proc_fail.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp) / "repo"
+            (tmp_root / "config").mkdir(parents=True)
+            (tmp_root / "config" / "managers.json").write_text(
+                (REPO_ROOT / "config" / "managers.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            sources = json.loads((REPO_ROOT / "config" / "kernel-sources.json").read_text(encoding="utf-8"))
+            sources["synth-ksu"] = {
+                **sources["lineageos-23.2"],
+                "display": "Synthetic KSU",
+                "in_tree_ksu": True,
+            }
+            (tmp_root / "config" / "kernel-sources.json").write_text(json.dumps(sources), encoding="utf-8")
 
-        proc_override = _run_marble(
-            "validate-inputs",
-            env=_clean_env(**base, MANAGER="kernelsu-next", ALLOW_IN_TREE_KSU_CONFLICTS="true"),
-        )
-        self.assertEqual(proc_override.returncode, 0, msg=proc_override.stderr + proc_override.stdout)
-        self.assertIn("::warning::", proc_override.stderr)
+            base = {
+                "KERNEL_SOURCE": "synth-ksu",
+                "SOURCE_REPO": "LineageOS/android_kernel_xiaomi_sm8450",
+                "SOURCE_REF": "lineage-23.2",
+                "ENABLE_SUSFS": "false",
+                "BUILD_SCOPE": "image-only",
+                "LTO": "thin",
+            }
+            proc_fail = _run_marble(
+                "validate-inputs",
+                cwd=tmp_root,
+                env=_clean_env(**base, MANAGER="kernelsu-next"),
+            )
+            self.assertNotEqual(proc_fail.returncode, 0)
+            self.assertIn("in-tree KernelSU", proc_fail.stderr)
 
-        proc_none = _run_marble("validate-inputs", env=_clean_env(**base, MANAGER="none"))
-        self.assertEqual(proc_none.returncode, 0, msg=proc_none.stderr + proc_none.stdout)
+            proc_override = _run_marble(
+                "validate-inputs",
+                cwd=tmp_root,
+                env=_clean_env(**base, MANAGER="kernelsu-next", ALLOW_IN_TREE_KSU_CONFLICTS="true"),
+            )
+            self.assertEqual(proc_override.returncode, 0, msg=proc_override.stderr + proc_override.stdout)
+            self.assertIn("::warning::", proc_override.stderr)
+
+            proc_none = _run_marble(
+                "validate-inputs",
+                cwd=tmp_root,
+                env=_clean_env(**base, MANAGER="none"),
+            )
+            self.assertEqual(proc_none.returncode, 0, msg=proc_none.stderr + proc_none.stdout)
 
     def test_matrix_total_jobs_and_unknown_rom_family(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -1364,9 +1519,11 @@ class TestExtraGuardsAndSummaries(unittest.TestCase):
             for expected in (
                 "Partial summary",
                 "1 of 3 manager builds passed (2 failed/missing)",
-                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
+                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate | Jobs | Peak RSS | ThinLTO size |",
                 "`ghcr-oras`",
                 "`exact`",
+                "| — | — | — |",
+                "<details>\n<summary><b>ccache -s details (1 build)</b></summary>",
                 "18M",
             ):
                 self.assertIn(expected, text)

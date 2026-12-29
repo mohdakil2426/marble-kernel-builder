@@ -169,15 +169,43 @@ jobs:
           echo "anykernel3_ref=${ANYKERNEL3_REF}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout kernel source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ steps.cfg.outputs.source_repo }}
-          ref: ${{ steps.cfg.outputs.source_ref }}
-          path: kernel-source
-          fetch-depth: 1
-          persist-credentials: false
+        env:
+          SOURCE_REPO: ${{ steps.cfg.outputs.source_repo }}
+          SOURCE_REF: ${{ steps.cfg.outputs.source_ref }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${SOURCE_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid SOURCE_REPO format: ${SOURCE_REPO}"
+            exit 1
+          fi
+          if [[ -z "${SOURCE_REF}" || "${SOURCE_REF}" == -* || ! "${SOURCE_REF}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Invalid SOURCE_REF format: ${SOURCE_REF}"
+            exit 1
+          fi
+          repo_url="https://github.com/${SOURCE_REPO}.git"
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_HTTP_LOW_SPEED_LIMIT=1000
+          export GIT_HTTP_LOW_SPEED_TIME=60
+          for attempt in 1 2 3; do
+            rm -rf kernel-source
+            mkdir -p kernel-source
+            if git -C kernel-source init -q \
+              && git -C kernel-source remote add origin "${repo_url}" \
+              && timeout 300 git -C kernel-source fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${SOURCE_REF}" \
+              && git -C kernel-source checkout -q --detach --force FETCH_HEAD; then
+              echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} ($(git -C kernel-source rev-parse --short HEAD)) on attempt ${attempt}"
+              exit 0
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to fetch ${SOURCE_REPO}@${SOURCE_REF} after ${attempt} attempts"
+              exit 1
+            fi
+            backoff=$(( attempt * 5 ))
+            echo "::warning::Kernel source fetch attempt ${attempt} failed; retrying in ${backoff}s..."
+            sleep "${backoff}"
+          done
 
-      # Optional preset-scoped overlays (e.g. pa-gr calcite/vauxite Clang 22). No-op for other sources.
+      # Optional preset-scoped overlays. No-op for sources without source_patches.
       - name: Apply source patches, resolve refs & compute cache keys
         id: cache-context
         env:
@@ -814,6 +842,14 @@ jobs:
 
           # Write build-info JSON, audit ZIP, and generate summary
           bash scripts/write-build-info-json.sh
+          (
+            if [[ -f kernel-source/release/build-metrics.env ]]; then
+              # shellcheck disable=SC1091
+              source kernel-source/release/build-metrics.env
+            fi
+            ccache_size="$(du -sh "${CCACHE_DIR}" 2>/dev/null | cut -f1 || echo n/a)"
+            echo "Telemetry: jobs=${jobs_used:-unknown} peak_rss_mb=${peak_rss_mb:-unknown} thinlto_files=${thinlto_cache_files:-0} thinlto_bytes=${thinlto_cache_bytes:-0} ccache_size=${ccache_size:-n/a}"
+          )
           bash scripts/audit-flashable-zip.sh
           bash scripts/generate-build-summary.sh
           if [[ "${PUBLISH_STEP_SUMMARY}" == "true" ]]; then

@@ -105,56 +105,5 @@
     ],
     "recommended_toolchain": "llvm-22.1.8",
     "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development), default branch 17 (5.10.269). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
-  },
-  "pa-gr-calcite": {
-    "display": "pa-gr (calcite)",
-    "author": "pa-gr",
-    "repo": "pa-gr/android_kernel_xiaomi_sm8450",
-    "default_ref": "calcite",
-    "rom_label": "pa-gr",
-    "rom_family": "los",
-    "rom_support": "pa-gr / LOS-based custom ROMs only",
-    "defconfig_mode": "gki_fragments",
-    "base_defconfig": "gki_defconfig",
-    "config_fragments": [
-      "vendor/waipio_GKI.config",
-      "vendor/xiaomi_GKI.config",
-      "vendor/marble_GKI.config",
-      "vendor/debugfs.config"
-    ],
-    "recommended_toolchain": "llvm-22.1.8",
-    "notes": "pa-gr SM8450 marble kernel (default branch calcite, 5.10.272, no in-tree KernelSU). GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr (remove when upstream fixed).",
-    "source_patches": {
-      "enabled": true,
-      "dir": "patches/kernel-sources/pa-gr/shared",
-      "match_refs": ["calcite", "vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and vauxite. Disable or delete when pa-gr includes equivalent fix."
-    }
-  },
-  "pa-gr-vauxite": {
-    "display": "pa-gr (vauxite)",
-    "author": "pa-gr",
-    "repo": "pa-gr/android_kernel_xiaomi_sm8450",
-    "default_ref": "vauxite",
-    "rom_label": "pa-gr",
-    "rom_family": "los",
-    "rom_support": "pa-gr vauxite / LOS-based custom ROMs only",
-    "defconfig_mode": "gki_fragments",
-    "base_defconfig": "gki_defconfig",
-    "config_fragments": [
-      "vendor/waipio_GKI.config",
-      "vendor/xiaomi_GKI.config",
-      "vendor/marble_GKI.config",
-      "vendor/debugfs.config"
-    ],
-    "recommended_toolchain": "llvm-22.1.8",
-    "in_tree_ksu": true,
-    "notes": "pa-gr SM8450 marble kernel branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr-calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
-    "source_patches": {
-      "enabled": true,
-      "dir": "patches/kernel-sources/pa-gr/shared",
-      "match_refs": ["calcite", "vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Applies to calcite and vauxite. Disable or delete when pa-gr includes equivalent fix."
-    }
   }
 }

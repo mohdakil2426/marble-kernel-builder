@@ -339,21 +339,10 @@ def cmd_matrix(args: argparse.Namespace) -> int:
                 "none, 16, 17, or both",
             )
         )
-        selected_sources.extend(
-            _expand_branch_selector(
-                "BUILD_SOURCE_PA_GR_BRANCH",
-                {
-                    "calcite": ["pa-gr-calcite"],
-                    "vauxite": ["pa-gr-vauxite"],
-                    "both": ["pa-gr-calcite", "pa-gr-vauxite"],
-                },
-                "none, calcite, vauxite, or both",
-            )
-        )
 
     if not selected_sources:
         die(
-            "No kernel sources selected. Tick at least one src. checkbox or select a lineageos/aosp-pablo/pa-gr branch."
+            "No kernel sources selected. Tick at least one src. checkbox or select a lineageos/aosp-pablo branch."
         )
 
     selected_managers: list[str] = []

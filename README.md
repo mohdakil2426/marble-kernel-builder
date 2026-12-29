@@ -6,7 +6,7 @@
 
 <p>
   <em>Pick a kernel source. Pick your root manager. Press run.</em><br/>
-  <sub>Five upstream trees &middot; eight source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
+  <sub>Four upstream trees &middot; six source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
 </p>
 
 <p>
@@ -67,7 +67,7 @@ The core idea is separation:
    this repo                          upstream kernel trees
    ─────────                          ─────────────────────
    workflows · scripts                Melt · LineageOS · Evolution-X
-   config    · packaging     ──▶      aosp-pablo (16 / 17) · pa-gr (calcite / vauxite)
+   config    · packaging     ──▶      aosp-pablo (16 / 17)
                                       (cloned clean, patched only in
    never patched in-tree               the ephemeral CI workspace)
 ```
@@ -76,7 +76,7 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 
 | | Capability |
 |:---:|---|
-| 🧬 | **8 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo (16 / 17), pa-gr (calcite / vauxite) |
+| 🧬 | **6 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo (16 / 17) |
 | 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU-Nova, BakaSU, or clean no-root |
 | 🛡️ | **Optional SUSFS** — pinned `v2.4.0` (recommended) / legacy `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
@@ -114,7 +114,7 @@ Run it. When the job is green, download the artifact and flash the `.zip`.
 
 ## 🧬 Kernel sources
 
-Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (LineageOS, aosp-pablo, and pa-gr via their branch dropdowns); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
+Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (LineageOS and aosp-pablo via their branch dropdowns); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
 
 | Preset | Upstream tree | Default ref | Defconfig | ROM family |
 |---|---|---|---|---|
@@ -124,8 +124,6 @@ Presets are named after the project that maintains the tree. Select them with th
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo-16`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo-17`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `17` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`pa-gr-calcite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `calcite` | GKI + fragments | 🟠 **LOS-based** ROMs |
-| **`pa-gr-vauxite`** | [`pa-gr/android_kernel_xiaomi_sm8450`](https://github.com/pa-gr/android_kernel_xiaomi_sm8450) | `vauxite` | GKI + fragments | 🟠 **LOS-based** ROMs |
 
 > [!WARNING]
 > **ROM family is not interchangeable.** A `melt` build is for **stock HyperOS**. The LOS-family builds are for **LineageOS-based custom ROMs only**. Flashing across families is the most common way to bootloop this device.
@@ -156,17 +154,13 @@ This is why LOS presets need a newer compiler — the merged config enables armv
 </details>
 
 <details>
-<summary><b>Source-local patches (pa-gr)</b></summary>
+<summary><b>Source-local patches (optional overlay mechanism)</b></summary>
 
 <br/>
 
-A preset may carry patches applied **to the CI checkout only**, never pushed upstream. Today exactly one exists:
+A preset may optionally declare `source_patches` in [`config/kernel-sources.json`](config/kernel-sources.json) to apply CI-only patches under `patches/kernel-sources/<preset>/` (gated by `match_refs`, never pushed upstream). **No active preset currently declares `source_patches`**, so this step is a no-op until a tree needs a temporary overlay.
 
-| Preset | Patch | Why |
-|---|---|---|
-| `pa-gr-calcite` · `pa-gr-vauxite` | [`0001-kvm-arm64-init-clidr-for-clang22.patch`](patches/kernel-sources/pa-gr/shared/) | Clang 22 raises `-Wuninitialized-const-pointer` on `sys_regs.c` |
-
-Delete the patch directory once upstream ships an equivalent fix. `pa-gr-calcite` has **no in-tree KernelSU** (removed upstream) — out-of-tree manager/SUSFS apply should be cleaner, but run a pa-gr-calcite smoke build first. The `pa-gr-vauxite` preset still carries in-tree KernelSU (5.10.245) and sets `"in_tree_ksu": true` in `config/kernel-sources.json`, so matrix builds automatically skip external managers (`manager != "none"`) with a `::warning::` unless `ALLOW_IN_TREE_KSU_CONFLICTS=true` is set.
+Presets that ship in-tree KernelSU can also set `"in_tree_ksu": true`; matrix builds automatically skip external managers (`manager != "none"`) with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set.
 
 </details>
 
@@ -184,8 +178,6 @@ Base kernel versions read from each upstream branch's top-level `Makefile` at br
 | **`evolution-x`** | `cnb` | **5.10.269** | GKI + fragments |
 | **`aosp-pablo-16`** | `16` | **5.10.260** | GKI + fragments |
 | **`aosp-pablo-17`** | `17` | **5.10.269** | GKI + fragments |
-| **`pa-gr-calcite`** | `calcite` | **5.10.272** | GKI + fragments |
-| **`pa-gr-vauxite`** | `vauxite` | **5.10.245** | GKI + fragments |
 
 `EXTRAVERSION` is empty on all branches; `CONFIG_LOCALVERSION` from the defconfig may still append a suffix in the built kernel. Exact verified commits are listed in [`docs/versions.md`](docs/versions.md).
 
@@ -233,7 +225,7 @@ All three SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova
 
 ## ⚙️ How a build runs
 
-Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating per-family seed/fan-out matrices via [`scripts/marble.py`](scripts/marble.py), prefetching shared refs + a `susfs4ksu-bundle.tar.gz` tarball once in `setup`, calling reusable **`build-core.yml`** across **`melt`/`los` lanes**, then running one batched **`finalize`** job (summary + `actions/attest`, **40→1** VM).
+Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating per-family seed/fan-out matrices via [`scripts/marble.py`](scripts/marble.py), prefetching shared refs + a `susfs4ksu-bundle.tar.gz` tarball once in `setup`, calling reusable **`build-core.yml`** across **`melt`/`los` lanes**, then running one batched **`finalize`** job (summary + `actions/attest`, **30→1** VM).
 
 ```mermaid
 flowchart TD
@@ -242,7 +234,7 @@ flowchart TD
     B --> SL["🌱 seed-los<br/><sub>cache_mode=seed</sub>"]
     SM --> FM["🔧 fanout-melt<br/><sub>restore-only · max-parallel: 16</sub>"]
     SL --> FL["🔧 fanout-los<br/><sub>restore-only · max-parallel: 16</sub>"]
-    SM & FM & SL & FL --> D["📋 finalize<br/><sub>summary + batched actions/attest (40→1 VM)</sub>"]
+    SM & FM & SL & FL --> D["📋 finalize<br/><sub>summary + batched actions/attest (30→1 VM)</sub>"]
     D --> E{"create_draft_release?"}
     E -->|yes| F["🚀 ZIP-only draft release<br/><sub>contents: write only · marble-&lt;tag&gt;-rN</sub>"]
     E -->|no| G["📦 artifacts only"]
@@ -289,8 +281,7 @@ flowchart LR
 | `build_source_lineageos_branch` | `none` | src. LineageOS · branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
 | `build_source_aosp_pablo_branch` | `none` | src. aosp-pablo · branch: `none` · `16` · `17` · `both` |
-| `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
-| `build_source_all` | `false` | src. ALL · 8 presets |
+| `build_source_all` | `false` | src. ALL · 6 presets |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
 | `build_kernelsu` | `false` | KernelSU (auto no-SUSFS routing in matrix runs) |
@@ -307,9 +298,9 @@ flowchart LR
 | `cache_backend` | `ghcr-oras` | Cache backend: `ghcr-oras` (default, GHCR + ORAS `v1.5.0`) or `gha` fallback |
 | `ccache_compress` | `false` | Optional ccache compression (`CCACHE_COMPRESS`, default `false` for speed) |
 | `create_draft_release` | `false` | ZIP-only draft release after a fully green run |
-| `allow_in_tree_ksu_conflicts` | `false` | Allow external managers on sources marked `in_tree_ksu` (e.g. `pa-gr-vauxite`) |
+| `allow_in_tree_ksu_conflicts` | `false` | Allow external managers on sources marked `in_tree_ksu` |
 
-Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **23/25** workflow inputs. In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` (`pa-gr-vauxite`) skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `36` entries instead of `40`).
+Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **22/25** workflow inputs. In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `30` entries).
 
 </details>
 
@@ -339,6 +330,8 @@ Live GitHub `ubuntu-24.04` runners expose ~4 vCPUs and ~15 GiB RAM (smaller runn
 | Seed-and-fan-out | Per-family `seed-melt`/`seed-los` warm ccache + ThinLTO; `fanout-melt`/`fanout-los` restore read-only |
 | Disk | Hosted SDKs purged only when free space `< 35 GiB` |
 | Maintenance | Weekly `.github/workflows/maintenance.yml` (`0 6 * * 0` + `workflow_dispatch` `dry_run`, `prune_stale_tagged: false`, `tagged_retention_days: 90`) checks OCI index references before pruning untagged GHCR digests and cleans stale `actions/cache` entries (`always() && !cancelled()`, ignoring `404` races) |
+| Kernel checkout | Non-interactive `git fetch` (`GIT_TERMINAL_PROMPT=0`, `GIT_HTTP_LOW_SPEED_LIMIT=1000`, `GIT_HTTP_LOW_SPEED_TIME=60`, `timeout 300`, 3× retry with backoff) |
+| Telemetry & summaries | Live `Telemetry:` line (`jobs`, `peak_rss_mb`, `thinlto_files`, `thinlto_bytes`, `ccache_size`); matrix summaries deduplicate source cards by `(kernel_source, source_commit, toolchain, lto)` with mixed `SUSFS` counts, render `—` for `none` version, fold raw `ccache -s` in `<details>`, and add `Jobs` / `Peak RSS` / `ThinLTO size` columns; `metadata.py` strips trailing `-dirty` from `manager_build_version_name` |
 
 > [!IMPORTANT]
 > **One-time GHCR setup:** after the first push creates the `marble-cache` package, open GitHub UI (**Packages → `marble-cache` → Package settings → Change visibility → Public**) so read-only pulls work cleanly across jobs.
@@ -378,7 +371,7 @@ AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.
            │        │        │            └ manager id, or "noroot" for a baseline build
            │        │        └ kernel version from Makefile (omitted if unavailable)
            │        └ preset id
-           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo-16 · aosp-pablo-17 · pa-gr-calcite · pa-gr-vauxite)
+           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo-16 · aosp-pablo-17)
 ```
 
 ```text
@@ -397,7 +390,7 @@ AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 
 <br/>
 
-Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>` (shortened to `marble-all-r<run>` for all 8 presets or `marble-multi-Nsrc-r<run>` for >2 sources).
+Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>` (shortened to `marble-all-r<run>` for all 6 presets or `marble-multi-Nsrc-r<run>` for >2 sources).
 
 - Assets are **flashable ZIPs only** — checksums and metadata stay in Actions artifacts.
 - Checksums are re-verified by `prepare-promoted-release.sh` before anything is attached.
@@ -470,7 +463,7 @@ Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**
 | **Actions** | Every third-party action pinned to an immutable commit SHA · Dependabot weekly |
 | **Toolchains** | Clang verified against its pinned commit before checkout; LLVM SHA-256 checked before extraction |
 | **Provenance** | OIDC-backed [artifact attestations](https://github.com/mohdakil2426/marble-kernel-builder/attestations) on every final ZIP |
-| **Permissions** | `jobs.build`: `contents: read`, `packages: read` (step-scoped `GH_TOKEN`); `jobs.save-cache`: isolated `packages: write` (`seed` + `ghcr-oras`); `finalize`: batched `actions/attest` (`id-token: write`, `attestations: write`, `actions: read` — 40→1 VM); `release`: isolated `contents: write` |
+| **Permissions** | `jobs.build`: `contents: read`, `packages: read` (step-scoped `GH_TOKEN`); `jobs.save-cache`: isolated `packages: write` (`seed` + `ghcr-oras`); `finalize`: batched `actions/attest` (`id-token: write`, `attestations: write`, `actions: read` — 30→1 VM); `release`: isolated `contents: write` |
 | **Policy** | Manager/SUSFS/LTO allowlists and `in_tree_ksu` guard enforced **before** the matrix fans out |
 | **Object caches** | `GHCR + ORAS v1.5.0` default (`gha` fallback); per-family seed jobs save ccache (`4G`/`6G`) + ThinLTO even on failure; fanout jobs run `restore-only` |
 | **Concurrency** | Groups keyed on source + toolchain + LTO + SUSFS + scope, so unrelated builds never cancel each other |
@@ -519,7 +512,6 @@ marble-kernel-builder/
 - [LineageOS SM8450](https://github.com/LineageOS/android_kernel_xiaomi_sm8450)
 - [Evolution-X SM8450](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450)
 - [aosp-pablo SM8450](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450)
-- [pa-gr SM8450](https://github.com/pa-gr/android_kernel_xiaomi_sm8450)
 
 **Tooling**
 
@@ -551,7 +543,7 @@ marble-kernel-builder/
 
 This builder is glue. The hard parts belong to other people.
 
-**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU-Nova team](https://github.com/SukiSU-Nova)** *(formerly SukiSU Ultra)* · **[BakaSU team](https://github.com/Baka-SU)** *(formerly ReSukiSU)* · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X, aosp-pablo and pa-gr maintainers** — the kernel trees (calcite + vauxite) · **the marble community** — HyperOS and LOS-family device support.
+**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU-Nova team](https://github.com/SukiSU-Nova)** *(formerly SukiSU Ultra)* · **[BakaSU team](https://github.com/Baka-SU)** *(formerly ReSukiSU)* · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X and aosp-pablo maintainers** — the kernel trees · **the marble community** — HyperOS and LOS-family device support.
 
 🙏 Thank you to everyone who publishes their work openly.
 

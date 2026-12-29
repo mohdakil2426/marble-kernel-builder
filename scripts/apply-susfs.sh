@@ -62,12 +62,102 @@ fi
 pushd "${KERNEL_DIR}" >/dev/null
 patch_suffix="${susfs_kernel_branch#gki-}"
 main_patch="${patch_root}/50_add_susfs_in_gki-${patch_suffix}.patch"
-if [[ -f "${main_patch}" ]]; then
-  patch --forward --batch -p1 < "${main_patch}"
-else
+if [[ ! -f "${main_patch}" ]]; then
   echo "::error::Missing main SUSFS kernel patch for ${susfs_kernel_branch}" >&2
   exit 1
 fi
+
+patch_to_apply="${main_patch}"
+adapted_patch=""
+cleanup_adapted_patch() {
+  if [[ -n "${adapted_patch}" && -f "${adapted_patch}" ]]; then
+    rm -f "${adapted_patch}"
+  fi
+}
+trap cleanup_adapted_patch EXIT
+
+# Temporary compatibility adapter for Linux 5.10.270+ (e.g. lineageos-24.0) where
+# vfs_statx() added `if (error) goto out_path;` after vfs_getattr(), while upstream
+# susfs4ksu 50_add_susfs_in_gki-android12-5.10.patch still expects the older layout.
+# Auto-skips if the kernel lacks the guard or once upstream SUSFS includes it.
+if [[ -f "fs/stat.c" ]]; then
+  adapted_candidate="$(mktemp)"
+  adapt_status="$(
+    python3 - "fs/stat.c" "${main_patch}" "${adapted_candidate}" <<'PY'
+import pathlib, re, sys
+
+stat_c = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+patch_text = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
+out_path = pathlib.Path(sys.argv[3])
+
+kernel_needle = (
+    "\terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+    "\tif (error)\n"
+    "\t\tgoto out_path;\n"
+    "\tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n"
+)
+if kernel_needle not in stat_c:
+    print("skip-kernel")
+    raise SystemExit(0)
+
+# Locate the fs/stat.c section in the unified diff.
+marker = "diff --git a/fs/stat.c b/fs/stat.c\n"
+start = patch_text.find(marker)
+if start == -1:
+    print("skip-no-section")
+    raise SystemExit(0)
+next_diff = patch_text.find("\ndiff --git ", start + len(marker))
+section_end = next_diff + 1 if next_diff != -1 else len(patch_text)
+section = patch_text[start:section_end]
+
+if " \tif (error)\n \t\tgoto out_path;\n" in section:
+    print("skip-upstream-fixed")
+    raise SystemExit(0)
+
+old_seq = (
+    " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+)
+new_seq = (
+    " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+    " \tif (error)\n"
+    " \t\tgoto out_path;\n"
+    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+)
+
+if section.count(old_seq) != 1:
+    print("skip-pattern-mismatch")
+    raise SystemExit(0)
+
+seq_pos = section.find(old_seq)
+hunk_matches = list(re.finditer(r"^@@ -(\d+),(\d+) \+(\d+),(\d+) @@", section[:seq_pos], re.M))
+if not hunk_matches:
+    print("skip-no-hunk")
+    raise SystemExit(0)
+
+hm = hunk_matches[-1]
+new_hdr = f"@@ -{hm.group(1)},{int(hm.group(2)) + 2} +{hm.group(3)},{int(hm.group(4)) + 2} @@"
+updated_section = (
+    section[: hm.start()]
+    + new_hdr
+    + section[hm.end() : seq_pos]
+    + new_seq
+    + section[seq_pos + len(old_seq) :]
+)
+out_path.write_text(patch_text[:start] + updated_section + patch_text[section_end:], encoding="utf-8")
+print("adapted")
+PY
+  )"
+  if [[ "${adapt_status}" == "adapted" ]]; then
+    adapted_patch="${adapted_candidate}"
+    patch_to_apply="${adapted_patch}"
+    echo "Adapted SUSFS fs/stat.c vfs_statx hunk for upstream 'if (error) goto out_path;' guard"
+  else
+    rm -f "${adapted_candidate}"
+  fi
+fi
+
+patch --forward --batch -p1 < "${patch_to_apply}"
 
 rsync -a "${susfs_dir}/kernel_patches/fs/" fs/
 rsync -a "${susfs_dir}/kernel_patches/include/" include/

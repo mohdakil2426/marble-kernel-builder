@@ -232,4 +232,126 @@ grep -Fq "MOCK_CLONE_FALLBACK" "${mismatch_err}" || {
   exit 1
 }
 
+# 5. scripts/apply-susfs.sh temporary fs/stat.c vfs_statx adapter (Linux 5.10.270+ / lineageos-24.0)
+run_statx_case() {
+  local name="$1" kguard="$2" pguard="$3" expect_adapt="$4"
+  local cdir="${tmp_dir}/statx-${name}"
+  mkdir -p "${cdir}/kernel/fs" "${cdir}/kernel/include" "${cdir}/kernel/KernelSU-Next/kernel" \
+    "${cdir}/susfs/kernel_patches/fs" "${cdir}/susfs/kernel_patches/include"
+  printf 'config KSU_SUSFS\n' > "${cdir}/kernel/KernelSU-Next/kernel/Kconfig"
+  printf '%s\n' "${expected_commit}" > "${cdir}/susfs/.susfs-commit"
+
+  python3 - "${cdir}/kernel/fs/stat.c" "${kguard}" <<'PY'
+import pathlib, sys
+guard = "\tif (error)\n\t\tgoto out_path;\n" if sys.argv[2] == "yes" else ""
+pathlib.Path(sys.argv[1]).write_text(
+    "static int vfs_statx(int dfd, const char __user *filename, int flags,\n"
+    "\t      struct kstat *stat, u32 request_mask)\n"
+    "{\n"
+    "\tif (flags & AT_EMPTY_PATH)\n"
+    "\t\tlookup_flags |= LOOKUP_EMPTY;\n"
+    "\n"
+    "retry:\n"
+    "\terror = user_path_at(dfd, filename, lookup_flags, &path);\n"
+    "\tif (error)\n"
+    "\t\tgoto out;\n"
+    "\n"
+    "\terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+    f"{guard}"
+    "\tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n"
+    "\tstat->result_mask |= STATX_MNT_ID;\n"
+    "\tif (path.mnt->mnt_root == path.dentry)\n"
+    "\t\tstat->attributes |= STATX_ATTR_MOUNT_ROOT;\n"
+    "\tstat->attributes_mask |= STATX_ATTR_MOUNT_ROOT;\n",
+    encoding="utf-8",
+)
+PY
+
+  python3 - "${cdir}/susfs/kernel_patches/50_add_susfs_in_gki-android12-5.10.patch" "${pguard}" <<'PY'
+import pathlib, sys
+has_guard = sys.argv[2] == "yes"
+hdr = "@@ -4,14 +4,39 @@" if has_guard else "@@ -4,12 +4,37 @@"
+guard = " \tif (error)\n \t\tgoto out_path;\n" if has_guard else ""
+pathlib.Path(sys.argv[1]).write_text(
+    "diff --git a/fs/stat.c b/fs/stat.c\n"
+    "index c6a2e1098..911b6ce2b 100644\n"
+    "--- a/fs/stat.c\n"
+    "+++ b/fs/stat.c\n"
+    f"{hdr} static int vfs_statx(int dfd, const char __user *filename, int flags,\n"
+    " \t\tlookup_flags |= LOOKUP_EMPTY;\n"
+    " \n"
+    " retry:\n"
+    "+#ifdef CONFIG_KSU_SUSFS\n"
+    "+\tfname = getname_flags(filename, lookup_flags, NULL);\n"
+    "+\n"
+    "+\tif (likely(susfs_is_current_proc_no_su()))\n"
+    "+\t\tgoto orig_flow;\n"
+    "+\n"
+    "+\tif (static_branch_likely(&ksu_su_compat_enabled)) {\n"
+    "+\t\tif (unlikely(__ksu_is_allow_uid_for_current(current_uid().val)))\n"
+    "+\t\t\tksu_handle_stat(&dfd, &fname, &flags);\n"
+    "+\t}\n"
+    "+\n"
+    "+orig_flow:\n"
+    "+\terror = filename_lookup(dfd, fname, lookup_flags, &path, NULL);\n"
+    "+\t// no putname(fname) here as filename_lookup() has it done for us already;\n"
+    "+#else\n"
+    " \terror = user_path_at(dfd, filename, lookup_flags, &path);\n"
+    "+#endif // #ifdef CONFIG_KSU_SUSFS\n"
+    " \tif (error)\n"
+    " \t\tgoto out;\n"
+    " \n"
+    " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+    f"{guard}"
+    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+    "+\tif (stat->result_mask & (STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT)) {\n"
+    "+\t\tstat->result_mask &= ~(STATX_SUS_KSTAT_FUSE | STATX_SUS_KSTAT);\n"
+    "+\t\tgoto bypass_orig_flow;\n"
+    "+\t}\n"
+    "+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+    " \tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n"
+    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+    "+bypass_orig_flow:\n"
+    "+#endif // #ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+    " \tstat->result_mask |= STATX_MNT_ID;\n"
+    " \tif (path.mnt->mnt_root == path.dentry)\n"
+    " \t\tstat->attributes |= STATX_ATTR_MOUNT_ROOT;\n",
+    encoding="utf-8",
+)
+PY
+
+  local sout
+  sout="$(
+    PATH="${no_net_bin}:${PATH}" \
+    KERNEL_DIR="${cdir}/kernel" ENABLE_SUSFS=true \
+    RESOLVED_REFS_FILE="${refs_file}" SUSFS_DIR="${cdir}/susfs" \
+    bash scripts/apply-susfs.sh
+  )"
+  if [[ "${expect_adapt}" == "yes" ]]; then
+    grep -Fq "Adapted SUSFS fs/stat.c" <<<"${sout}" || {
+      echo "FAIL: expected statx adaptation for ${name}" >&2
+      exit 1
+    }
+  else
+    if grep -Fq "Adapted SUSFS fs/stat.c" <<<"${sout}"; then
+      echo "FAIL: unexpected statx adaptation for ${name}" >&2
+      exit 1
+    fi
+  fi
+  grep -Fq "bypass_orig_flow:" "${cdir}/kernel/fs/stat.c" || {
+    echo "FAIL: SUSFS statx hunk not applied for ${name}" >&2
+    exit 1
+  }
+  if [[ "${kguard}" == "yes" ]]; then
+    grep -Fq "goto out_path;" "${cdir}/kernel/fs/stat.c" || {
+      echo "FAIL: upstream goto out_path guard lost for ${name}" >&2
+      exit 1
+    }
+  fi
+}
+
+run_statx_case "los24_adapt" yes no yes
+run_statx_case "los23_noop" no no no
+run_statx_case "upstream_fixed_noop" yes yes no
+
 echo "Shared refs tests passed"
