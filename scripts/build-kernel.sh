@@ -26,9 +26,13 @@ export SUBARCH="${ARCH}"
 export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-marble}"
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-github-actions}"
 if [[ -z "${KBUILD_BUILD_TIMESTAMP:-}" ]]; then
-  git_timestamp="$(git log -1 --format=%cD 2>/dev/null || true)"
-  if [[ -n "${git_timestamp}" ]]; then
-    export KBUILD_BUILD_TIMESTAMP="${git_timestamp}"
+  if [[ -n "${SOURCE_COMMIT_TIMESTAMP:-}" ]]; then
+    export KBUILD_BUILD_TIMESTAMP="${SOURCE_COMMIT_TIMESTAMP}"
+  else
+    git_timestamp="$(git log -1 --format=%cD 2>/dev/null || true)"
+    if [[ -n "${git_timestamp}" ]]; then
+      export KBUILD_BUILD_TIMESTAMP="${git_timestamp}"
+    fi
   fi
 fi
 export CCACHE_DIR="${CCACHE_DIR:-${HOME}/.ccache}"
@@ -187,10 +191,10 @@ fi
 make_args=(-j"${JOBS}" O="${OUT_DIR}" ARCH="${ARCH}" LLVM=1 LLVM_IAS=1 CC="${CC}")
 if [[ "${LTO}" == "thin" ]]; then
   # Cap ThinLTO parallel codegen to avoid OOM spikes during link.
-  THINLTO_JOBS="${THINLTO_JOBS:-2}"
+  THINLTO_JOBS="${THINLTO_JOBS:-${JOBS}}"
   if [[ ! "${THINLTO_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
-    echo "::warning::Invalid THINLTO_JOBS='${THINLTO_JOBS}'; defaulting to 2." >&2
-    THINLTO_JOBS=2
+    echo "::warning::Invalid THINLTO_JOBS='${THINLTO_JOBS}'; defaulting to ${JOBS}." >&2
+    THINLTO_JOBS="${JOBS}"
   fi
   # WildKernels-style durable ThinLTO cache (restored/saved by the workflow when present).
   THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR:-${HOME}/.cache/thinlto}"

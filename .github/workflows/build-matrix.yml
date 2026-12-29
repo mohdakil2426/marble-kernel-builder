@@ -247,6 +247,7 @@ jobs:
       matrix: ${{ fromJSON(needs.setup.outputs.seed_melt_matrix) }}
     permissions:
       contents: read
+      actions: write
       packages: write
     uses: ./.github/workflows/build-core.yml
     with:
@@ -279,6 +280,7 @@ jobs:
       matrix: ${{ fromJSON(needs.setup.outputs.fanout_melt_matrix) }}
     permissions:
       contents: read
+      actions: write
       packages: write
     uses: ./.github/workflows/build-core.yml
     with:
@@ -311,6 +313,7 @@ jobs:
       matrix: ${{ fromJSON(needs.setup.outputs.seed_los_matrix) }}
     permissions:
       contents: read
+      actions: write
       packages: write
     uses: ./.github/workflows/build-core.yml
     with:
@@ -344,6 +347,7 @@ jobs:
       matrix: ${{ fromJSON(needs.setup.outputs.fanout_los_matrix) }}
     permissions:
       contents: read
+      actions: write
       packages: write
     uses: ./.github/workflows/build-core.yml
     with:

@@ -1156,7 +1156,7 @@ class TestMatrixSummary(unittest.TestCase):
                 compiler_version="LLVM 22.1.8",
                 compiler_commit="",
                 defconfig_mode="gki_fragments",
-                defconfig="",
+                defconfig="marble_defconfig",
                 base_defconfig="gki_defconfig",
                 manager="bakasu",
                 manager_repo="Baka-SU/BakaSU",
@@ -1216,7 +1216,7 @@ class TestMatrixSummary(unittest.TestCase):
                 compiler_version="LLVM 22.1.8",
                 compiler_commit="",
                 defconfig_mode="gki_fragments",
-                defconfig="",
+                defconfig="marble_defconfig",
                 base_defconfig="gki_defconfig",
             )
             susfs_v240 = "6f9968f20f0afa11a21f40ed159262c3b3881c73"
@@ -1224,7 +1224,7 @@ class TestMatrixSummary(unittest.TestCase):
                 ("none", "", "", "", "", "", "false", "", "AK3_marble_LOS_lineageos-23.2_noroot_r10.zip"),
                 ("kernelsu", "tiann/KernelSU", "main", "a3958a6a", "33200", "v3.3.2", "false", "", "AK3_marble_LOS_lineageos-23.2_ksu_r10.zip"),
                 ("kernelsu-next", "pershoot/KernelSU-Next", "dev-susfs", "63da0cb8", "33500", "v3.4.2", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_ksunext_r10.zip"),
-                ("sukisu-nova", "SukiSU-Nova/SukiSU-Nova", "builtin", "4bec532d", "30201", "v3.0.0", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_nova_r10.zip"),
+                ("sukisu-nova", "SukiSU-Nova/SukiSU-Nova", "builtin", "4bec532d", "30201", "v3.0.0-4bec532d@HEAD", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_nova_r10.zip"),
                 ("bakasu", "Baka-SU/BakaSU", "main", "177b0144", "35354", "v1.0.0", "true", susfs_v240, "AK3_marble_LOS_lineageos-23.2_bakasu_r10.zip"),
             ]
             for idx, (mgr, mrepo, mref, mcommit, code, name, en_susfs, scommit, zname) in enumerate(specs):
@@ -1278,6 +1278,14 @@ class TestMatrixSummary(unittest.TestCase):
                 text,
             )
             self.assertIn("| `4` | 4096 MB | 50M |", text)
+            # gki_fragments takes precedence over leaked marble_defconfig default
+            self.assertIn("`gki_defconfig` + vendor fragments · mode `gki_fragments`", text)
+            self.assertNotIn("`marble_defconfig` · mode `gki_fragments`", text)
+            # Trailing @HEAD stripped from top display tables and source_groups count used
+            self.assertIn("| **SukiSU-Nova** | `v3.0.0-4bec532d` |", text)
+            top_tables = text.split("<!-- marble-ci-cache-start -->", 1)[0]
+            self.assertNotIn("`v3.0.0-4bec532d@HEAD`", top_tables)
+            self.assertIn("**1** source(s) · **1** source configuration(s)", text)
             self.assertIn("| — | — | — |", text)
 
 
@@ -1337,7 +1345,7 @@ class TestCommonHelpers(unittest.TestCase):
                 compiler_version="LLVM 22.1.8",
                 compiler_commit="",
                 defconfig_mode="gki_fragments",
-                defconfig="",
+                defconfig="marble_defconfig",
                 base_defconfig="gki_defconfig",
                 manager="none",
                 manager_repo="",

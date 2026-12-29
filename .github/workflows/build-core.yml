@@ -200,6 +200,36 @@ jobs:
             exit 1
           fi
           repo_url="https://github.com/${SOURCE_REPO}.git"
+          # shellcheck disable=SC1091
+          source scripts/lib/git-common.sh
+
+          # Fast path: resolve exact commit SHA and download GitHub CDN tarball (skips git pack negotiation).
+          resolved_commit=""
+          if [[ "${SOURCE_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+            resolved_commit="${SOURCE_REF}"
+          else
+            resolved_pair="$(resolve_commit_and_tag "${repo_url}" "${SOURCE_REF}" 2>/dev/null || true)"
+            resolved_commit="${resolved_pair%%|*}"
+          fi
+
+          if [[ "${resolved_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+            tarball_url="https://codeload.github.com/${SOURCE_REPO}/tar.gz/${resolved_commit}"
+            for attempt in 1 2; do
+              rm -rf kernel-source
+              mkdir -p kernel-source
+              if curl --fail --location --silent --show-error --max-time 300 --speed-limit 1000 --speed-time 60 "${tarball_url}" \
+                | tar -xz --strip-components=1 -C kernel-source; then
+                printf '%s\n' "${resolved_commit}" > kernel-source/.marble-source-commit
+                echo "SOURCE_COMMIT=${resolved_commit}" >> "$GITHUB_ENV"
+                echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} (${resolved_commit:0:7}) via codeload tarball on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::Codeload tarball attempt ${attempt} failed for ${SOURCE_REPO}@${resolved_commit:0:7}; retrying..."
+              sleep $(( attempt * 3 ))
+            done
+          fi
+
+          # Fallback: shallow git fetch with low-speed abort and retries.
           export GIT_TERMINAL_PROMPT=0
           export GIT_HTTP_LOW_SPEED_LIMIT=1000
           export GIT_HTTP_LOW_SPEED_TIME=60
@@ -210,7 +240,10 @@ jobs:
               && git -C kernel-source remote add origin "${repo_url}" \
               && timeout 300 git -C kernel-source fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${SOURCE_REF}" \
               && git -C kernel-source checkout -q --detach --force FETCH_HEAD; then
-              echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} ($(git -C kernel-source rev-parse --short HEAD)) on attempt ${attempt}"
+              head_commit="$(git -C kernel-source rev-parse HEAD)"
+              printf '%s\n' "${head_commit}" > kernel-source/.marble-source-commit
+              echo "SOURCE_COMMIT=${head_commit}" >> "$GITHUB_ENV"
+              echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} (${head_commit:0:7}) via git fetch on attempt ${attempt}"
               exit 0
             fi
             if (( attempt == 3 )); then
@@ -409,7 +442,14 @@ jobs:
           setup_swap() {
             local swap_file="/swapfile"
             local swap_size_gib=16
-            local avail_gib
+            local mem_total_gib avail_gib
+            mem_total_gib="$(awk '/MemTotal:/ {printf "%d", $2/1048576}' /proc/meminfo 2>/dev/null || echo 0)"
+            if [[ "${LTO:-thin}" != "full" ]] && (( mem_total_gib >= 14 )); then
+              echo "Skipping ${swap_size_gib}G /swapfile setup: LTO=${LTO:-thin}, MemTotal=${mem_total_gib} GiB (live peak RSS ~4.5 GiB)"
+              free -h
+              swapon --show || true
+              return 0
+            fi
             avail_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
             if (( avail_gib < swap_size_gib + 15 )); then
               echo "::error::Insufficient disk space for ${swap_size_gib}G swapfile (available: ${avail_gib} GiB, need >= $((swap_size_gib + 15)) GiB)"
@@ -639,32 +679,57 @@ jobs:
             echo "::warning::ORAS login to ghcr.io failed; continuing with anonymous restore attempts."
           fi
 
+          ccache_pid=""
+          thinlto_pid=""
+          ccache_out="${RUNNER_TEMP}/oci-ccache.out"
+          thinlto_out="${RUNNER_TEMP}/oci-thinlto.out"
+          ccache_log="${RUNNER_TEMP}/oci-ccache.log"
+          thinlto_log="${RUNNER_TEMP}/oci-thinlto.log"
+
           if [[ "${USE_CCACHE}" == "true" ]]; then
-            ccache_out="${RUNNER_TEMP}/oci-ccache.out"
             : > "${ccache_out}"
-            GITHUB_OUTPUT="${ccache_out}" \
-              SKIP_LOGIN="true" \
-              CACHE_IMAGE="${cache_image}" \
-              CACHE_TAG="${CCACHE_OCI_TAG}" \
-              CACHE_FALLBACK_TAG="${CCACHE_OCI_FALLBACK_TAG}" \
-              CACHE_DIR_PATH="${CCACHE_DIR}" \
-              SOURCE_URL="${SOURCE_URL}" \
-              bash scripts/oci-cache.sh restore
+            (
+              GITHUB_OUTPUT="${ccache_out}" \
+                SKIP_LOGIN="true" \
+                CACHE_IMAGE="${cache_image}" \
+                CACHE_TAG="${CCACHE_OCI_TAG}" \
+                CACHE_FALLBACK_TAG="${CCACHE_OCI_FALLBACK_TAG}" \
+                CACHE_DIR_PATH="${CCACHE_DIR}" \
+                SOURCE_URL="${SOURCE_URL}" \
+                bash scripts/oci-cache.sh restore
+            ) > "${ccache_log}" 2>&1 &
+            ccache_pid="$!"
+          fi
+
+          if [[ "${LTO:-thin}" == "thin" ]]; then
+            : > "${thinlto_out}"
+            (
+              GITHUB_OUTPUT="${thinlto_out}" \
+                SKIP_LOGIN="true" \
+                CACHE_IMAGE="${cache_image}" \
+                CACHE_TAG="${THINLTO_OCI_TAG}" \
+                CACHE_FALLBACK_TAG="${THINLTO_OCI_FALLBACK_TAG}" \
+                CACHE_DIR_PATH="/home/runner/.cache/thinlto" \
+                SOURCE_URL="${SOURCE_URL}" \
+                bash scripts/oci-cache.sh restore
+            ) > "${thinlto_log}" 2>&1 &
+            thinlto_pid="$!"
+          fi
+
+          if [[ -n "${ccache_pid}" ]]; then
+            wait "${ccache_pid}" || true
+            echo "::group::OCI restore: ccache"
+            cat "${ccache_log}" || true
+            echo "::endgroup::"
             ccache_hit="$(awk -F= '$1=="cache_hit"{v=$2} END{print (v!=""?v:"false")}' "${ccache_out}")"
             ccache_tier="$(awk -F= '$1=="cache_restore_tier"{v=$2} END{print (v!=""?v:"miss")}' "${ccache_out}")"
           fi
 
-          if [[ "${LTO:-thin}" == "thin" ]]; then
-            thinlto_out="${RUNNER_TEMP}/oci-thinlto.out"
-            : > "${thinlto_out}"
-            GITHUB_OUTPUT="${thinlto_out}" \
-              SKIP_LOGIN="true" \
-              CACHE_IMAGE="${cache_image}" \
-              CACHE_TAG="${THINLTO_OCI_TAG}" \
-              CACHE_FALLBACK_TAG="${THINLTO_OCI_FALLBACK_TAG}" \
-              CACHE_DIR_PATH="/home/runner/.cache/thinlto" \
-              SOURCE_URL="${SOURCE_URL}" \
-              bash scripts/oci-cache.sh restore
+          if [[ -n "${thinlto_pid}" ]]; then
+            wait "${thinlto_pid}" || true
+            echo "::group::OCI restore: ThinLTO"
+            cat "${thinlto_log}" || true
+            echo "::endgroup::"
             thinlto_hit="$(awk -F= '$1=="cache_hit"{v=$2} END{print (v!=""?v:"false")}' "${thinlto_out}")"
             thinlto_tier="$(awk -F= '$1=="cache_restore_tier"{v=$2} END{print (v!=""?v:"miss")}' "${thinlto_out}")"
           fi
@@ -760,6 +825,10 @@ jobs:
           THINLTO_NONEMPTY: ${{ steps.build-step.outputs.thinlto_nonempty }}
         run: |
           set -euo pipefail
+          # Preserve preset defconfig fields before sourcing config/marble.env defaults.
+          active_defconfig_mode="${DEFCONFIG_MODE:-}"
+          active_defconfig="${DEFCONFIG:-}"
+          active_base_defconfig="${BASE_DEFCONFIG:-}"
           # shellcheck disable=SC1091
           source config/marble.env
 
@@ -843,13 +912,13 @@ jobs:
             echo "rom_family=${ROM_FAMILY:-}"
             echo "rom_support=${ROM_SUPPORT:-}"
             echo "supported_rom_label=${SUPPORTED_ROM_LABEL:-}"
-            echo "defconfig_mode=${DEFCONFIG_MODE:-}"
-            echo "defconfig=${DEFCONFIG:-}"
-            echo "base_defconfig=${BASE_DEFCONFIG:-}"
+            echo "defconfig_mode=${active_defconfig_mode}"
+            echo "defconfig=${active_defconfig}"
+            echo "base_defconfig=${active_base_defconfig}"
             echo "config_fragments=${CONFIG_FRAGMENTS:-}"
             echo "source_repo=${SOURCE_REPO}"
             echo "source_ref=${SOURCE_REF}"
-            echo "source_commit=$(git -C kernel-source rev-parse HEAD)"
+            echo "source_commit=${SOURCE_COMMIT:-$(git -C kernel-source rev-parse HEAD 2>/dev/null || echo unknown)}"
             echo "workflow_run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "runner_image_os=${ImageOS:-unknown}"
             echo "runner_image_version=${ImageVersion:-unknown}"
@@ -996,6 +1065,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      actions: write
       packages: write
     steps:
       - name: Checkout builder
@@ -1024,6 +1094,8 @@ jobs:
           GHCR_TOKEN: ${{ github.token }}
           GHCR_USER: ${{ github.actor }}
           REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          CACHE_BUNDLE_ARTIFACT: ${{ needs.build.outputs.cache_bundle_artifact }}
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
           CCACHE_OCI_TAG: ${{ needs.build.outputs.ccache_oci_tag }}
           THINLTO_OCI_TAG: ${{ needs.build.outputs.thinlto_oci_tag }}
@@ -1080,6 +1152,21 @@ jobs:
               bash scripts/oci-cache.sh save; then
               echo "::warning::Failed to push ThinLTO archive to ${cache_image}:${THINLTO_OCI_TAG}."
               push_failed=1
+            fi
+          fi
+
+          if (( push_failed == 0 )) && [[ -n "${CACHE_BUNDLE_ARTIFACT:-}" ]]; then
+            artifact_id="$(
+              gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
+                --jq ".artifacts[] | select(.name == \"${CACHE_BUNDLE_ARTIFACT}\" and .expired == false) | .id" \
+                2>/dev/null | head -n1 || true
+            )"
+            if [[ -n "${artifact_id}" ]]; then
+              if gh api -X DELETE "repos/${REPO}/actions/artifacts/${artifact_id}" >/dev/null 2>&1; then
+                echo "Deleted temporary cache bundle artifact ${CACHE_BUNDLE_ARTIFACT} (${artifact_id})"
+              else
+                echo "::warning::Failed to delete temporary cache bundle artifact ${CACHE_BUNDLE_ARTIFACT} (${artifact_id})."
+              fi
             fi
           fi
 

@@ -1002,4 +1002,28 @@ do
   }
 done
 
+# Run #62 efficiency & artifact cleanup invariants
+for r62_inv in \
+  'https://codeload.github.com/${SOURCE_REPO}/tar.gz/${resolved_commit}' \
+  '.marble-source-commit' \
+  'Skipping ${swap_size_gib}G /swapfile setup' \
+  'ccache_pid=' \
+  'thinlto_pid=' \
+  'active_defconfig_mode="${DEFCONFIG_MODE:-}"' \
+  'Deleted temporary cache bundle artifact'
+do
+  grep -Fq "${r62_inv}" "${core}" || {
+    echo "FAIL: build-core.yml missing Run #62 optimization invariant: ${r62_inv}" >&2
+    exit 1
+  }
+done
+grep -Fq 'THINLTO_JOBS="${THINLTO_JOBS:-${JOBS}}"' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh should default THINLTO_JOBS to JOBS" >&2
+  exit 1
+}
+grep -Fq '.marble-source-commit' scripts/resolve-refs.sh || {
+  echo "FAIL: resolve-refs.sh should read .marble-source-commit when kernel-source has no .git" >&2
+  exit 1
+}
+
 echo "Workflow policy tests passed"

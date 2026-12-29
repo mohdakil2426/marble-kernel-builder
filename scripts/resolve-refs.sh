@@ -21,7 +21,13 @@ SUSFS_KEEP_CHECKOUT="${SUSFS_KEEP_CHECKOUT:-false}"
 
 mkdir -p "$(dirname "${RESOLVED_REFS_FILE}")"
 
-source_commit="$(git -C "${KERNEL_DIR}" rev-parse HEAD)"
+if [[ -n "${SOURCE_COMMIT:-}" && "${SOURCE_COMMIT}" =~ ^[0-9a-f]{40}$ ]]; then
+  source_commit="${SOURCE_COMMIT}"
+elif [[ -f "${KERNEL_DIR}/.marble-source-commit" ]]; then
+  source_commit="$(tr -d '[:space:]' < "${KERNEL_DIR}/.marble-source-commit")"
+else
+  source_commit="$(git -C "${KERNEL_DIR}" rev-parse HEAD)"
+fi
 manager_repo=""
 manager_effective_ref=""
 manager_commit=""

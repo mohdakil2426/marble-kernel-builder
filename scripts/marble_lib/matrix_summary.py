@@ -39,6 +39,8 @@ def _mgr_version_only(info: dict[str, str]) -> str:
     if (info.get("manager") or "") == "none":
         return "—"
     version = info.get("manager_build_version_name") or info.get("manager_build_tag") or info.get("manager_tag") or ""
+    if version.endswith("@HEAD"):
+        version = version[:-5]
     if not version and info.get("manager_commit"):
         version = short_commit(info["manager_commit"])
     return version or "unknown"
@@ -566,7 +568,7 @@ def generate_matrix_summary(
                 "|:---|:---|",
                 "| 📱 **Device** | Poco F5 (`marblein`) · Redmi Note 12 Turbo (`marble`) |",
                 f"| 🛠️ **Build scope** | `{build_scope}` |",
-                f"| 🧬 **Sources / configs** | **{source_count}** source(s) · **{len(groups)}** build configuration(s) |",
+                f"| 🧬 **Sources / configs** | **{source_count}** source(s) · **{len(source_groups)}** source configuration(s) |",
                 f"| {'⚠️' if is_partial else '✅'} **Result** | {result_cell} |",
                 "",
             ]
@@ -1030,7 +1032,11 @@ def _append_group_config_rows(
         f"| 📦 **Source** | [`{source_ref} @ {short_commit(source_commit)}`](https://github.com/{source_repo}/commit/{source_commit}) |"
     )
     lines.append(f"| 🧬 **Kernel base** | `{format_kernel_base(info)}` |")
-    if defconfig:
+    if defconfig_mode == "gki_fragments" and base_defconfig:
+        lines.append(
+            f"| 🧾 **Defconfig** | `{base_defconfig}` + vendor fragments · mode `{defconfig_mode}` |"
+        )
+    elif defconfig:
         if defconfig_mode:
             lines.append(f"| 🧾 **Defconfig** | `{defconfig}` · mode `{defconfig_mode}` |")
         else:
