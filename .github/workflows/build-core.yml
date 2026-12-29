@@ -109,6 +109,9 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     container: ${{ fromJSON(inputs.env_container_image == '' && 'null' || format('{{"image":"{0}"}}', inputs.env_container_image)) }}
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 120
     # Security isolation: build only gets read-only repo + package pull rights.
     # GHCR pushes run in the isolated save-cache job; OIDC attestations run in matrix finalize.

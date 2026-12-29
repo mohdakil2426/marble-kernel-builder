@@ -877,6 +877,10 @@ grep -Fq "fromJSON(inputs.env_container_image == '' && 'null'" "${core}" || {
   echo "FAIL: build-core.yml missing conditional container fromJSON null fallback" >&2
   exit 1
 }
+grep -Fq 'shell: bash' <<<"${build_job}" || {
+  echo "FAIL: jobs.build must set defaults.run.shell: bash for container runs" >&2
+  exit 1
+}
 grep -Fq '/etc/marble-env-image' "${core}" || {
   echo "FAIL: build-core.yml missing prebaked_env marker check" >&2
   exit 1
