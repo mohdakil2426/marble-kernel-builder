@@ -1,9 +1,9 @@
 <!--
   Design reference for the combined matrix summary
-  (scripts/generate-matrix-summary.sh → matrix-summary.md / release notes).
+  (scripts/generate-matrix-summary.sh -> scripts/marble.py matrix-summary -> matrix-summary.md / release notes).
 
-  GENERATED from the real generator with fixture data — regenerate it, do not
-  hand-edit. Sample data mirrors a 3-manager SUSFS matrix on the Melt preset.
+  GENERATED from the real generator with fixture data -- regenerate it, do not
+  hand-edit. Sample data mirrors a 3-manager SUSFS v2.4.0 matrix on the Melt preset.
   Sizes and SHA-256 values are placeholders; production fills them from the
   real ZIPs.
 -->
@@ -22,15 +22,15 @@
 
 <br/>
 
-[![Matrix](https://img.shields.io/badge/Matrix-3_managers_passed-4CAF50?logo=githubactions&logoColor=white)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/1)
-[![LTO](https://img.shields.io/badge/LTO-thin-9C27B0)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/1)
-[![SUSFS](https://img.shields.io/badge/SUSFS-v2.2.0-FF6D00?logo=gitlab&logoColor=white)](https://gitlab.com/simonpunk/susfs4ksu/-/commit/4003ecf2d01c6d13fa8edf6c4f2607365738dc3d)
+[![Matrix](https://img.shields.io/badge/Matrix-3_builds_passed-4CAF50?logo=githubactions&logoColor=white)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/5)
+[![LTO](https://img.shields.io/badge/LTO-thin-9C27B0)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/5)
+[![SUSFS](https://img.shields.io/badge/SUSFS-v2.4.0-FF6D00?logo=gitlab&logoColor=white)](https://gitlab.com/simonpunk/susfs4ksu/-/commit/6f9968f20f0afa11a21f40ed159262c3b3881c73)
 [![Device](https://img.shields.io/badge/Device-Poco_F5_%2F_RN12_Turbo-EF5350)](https://github.com/mohdakil2426/android_kernel_xiaomi_marble)
-[![Scope](https://img.shields.io/badge/Scope-image--only-2088FF)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/1)
+[![Scope](https://img.shields.io/badge/Scope-image--only-2088FF)](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/5)
 
 <br/>
 
-🕐 **2026-07-26 21:10:03 UTC** &nbsp;·&nbsp; 🔢 **Run #5** &nbsp;·&nbsp; 🔗 **[View workflow](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/1)**
+🕐 **2026-12-29 00:57:22 UTC** &nbsp;·&nbsp; 🔢 **Run #5** &nbsp;·&nbsp; 🔗 **[View workflow](https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/5)**
 
 </div>
 
@@ -43,9 +43,9 @@
 
 | Manager | Version | Code | SUSFS | Build | Size |
 |:---|:---|:---:|:---:|:---:|:---:|
-| **KernelSU-Next** | `v3.2.0` | `33201` | 🛡️ on | ✅ passed | *sample* |
-| **SukiSU Ultra** | `v4.1.3-b88403d2@HEAD` | `40813` | 🛡️ on | ✅ passed | *sample* |
-| **ReSukiSU** | `v4.1.0-d0f59d06@ReSukiSU` | `34989` | 🛡️ on | ✅ passed | *sample* |
+| **BakaSU** | `v1.0.0-177b0144@main` | `35354` | 🛡️ on | ✅ passed | 6B |
+| **KernelSU-Next** | `v3.2.0` | `33201` | 🛡️ on | ✅ passed | 7B |
+| **SukiSU-Nova** | `v3.0.0-4bec532d@builtin` | `30201` | 🛡️ on | ✅ passed | 11B |
 
 ---
 
@@ -56,11 +56,9 @@
 
 | If you want | Flash this ZIP | Then install |
 |:---|:---|:---|
-| **KernelSU-Next** `v3.2.0` | `AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r5.zip` | [KernelSU-Next app](https://github.com/KernelSU-Next/KernelSU-Next/releases) |
-| **SukiSU Ultra** `v4.1.3-b88403d2@HEAD` | `AK3_marble_MELT_melt_sukisu-v4.1.3-b88403d2-code40813_susfs-v2.2.0_r5.zip` | [SukiSU Ultra app](https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases) |
-| **ReSukiSU** `v4.1.0-d0f59d06@ReSukiSU` | `AK3_marble_MELT_melt_resukisu-v4.1.0-d0f59d06-code34989_susfs-v2.2.0_r5.zip` | [ReSukiSU app](https://github.com/ReSukiSU/ReSukiSU) |
-
-Every rooted ZIP here also needs the [SUSFS userspace module](https://github.com/sidex15/susfs4ksu-module/releases) matching `v2.2.0`. The kernel patch alone does not give you working hiding.
+| **BakaSU** `v1.0.0-177b0144@main` | `AK3_marble_MELT_melt_kver-5.10.266_bakasu-v1.0.0-177b0144-code35354_susfs-v2.4.0_r5.zip` | [BakaSU app](https://github.com/Baka-SU/BakaSU/releases) |
+| **KernelSU-Next** `v3.2.0` | `AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33201_susfs-v2.4.0_r5.zip` | [KernelSU-Next app](https://github.com/KernelSU-Next/KernelSU-Next/releases) |
+| **SukiSU-Nova** `v3.0.0-4bec532d@builtin` | `AK3_marble_MELT_melt_kver-5.10.266_sukisu-nova-v3.0.0-4bec532d-code30201_susfs-v2.4.0_r5.zip` | [SukiSU-Nova app](https://github.com/SukiSU-Nova/SukiSU-Nova/releases) |
 
 ---
 
@@ -87,18 +85,16 @@ Every rooted ZIP here also needs the [SUSFS userspace module](https://github.com
 | 📱 **Device** | Poco F5 (`marblein`) · Redmi Note 12 Turbo (`marble`) |
 | 🟠 **ROM support** | **Official Xiaomi stock HyperOS only** |
 | 👤 **Kernel source** | **Melt** ([`melt`](https://github.com/mohdakil2426/android_kernel_xiaomi_marble)) |
-| 📦 **Source** | [`melt-rebase @ 3673961`](https://github.com/mohdakil2426/android_kernel_xiaomi_marble/commit/3673961d444b5e2b879be97a161241243d543bd2) |
+| 📦 **Source** | [`melt-rebase @ fb35f6d`](https://github.com/mohdakil2426/android_kernel_xiaomi_marble/commit/fb35f6d7056c12ea62094aee45ea10bf903dec37) |
 | 🧬 **Kernel base** | `android12-5.10` |
-| 🧾 **Defconfig** | `marble_defconfig` · mode `single` |
 | 🛠️ **Build scope** | `image-only` |
 | 🏷️ **Package family** | `MELT` |
 | 🔗 **LTO** | `thin` |
 | 🧰 **Toolchain** | `android-r416183b` |
 | 🔨 **Compiler** | `clang-r416183b` |
 | 🧷 **Compiler commit** | `6e3223f` |
-| 🛡️ **SUSFS** | `v2.2.0` · `gki-android12-5.10` · [`4003ecf`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/4003ecf2d01c6d13fa8edf6c4f2607365738dc3d) |
-| 🧪 **Quality** | `melt-stable-candidate` |
-| 🖥️ **Runner** | `ubuntu24` · image `20260720.1.0` · `28 GiB` free before build |
+| 🛡️ **SUSFS** | `v2.4.0` · `gki-android12-5.10` · [`6f9968f`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/6f9968f20f0afa11a21f40ed159262c3b3881c73) |
+| 🖥️ **Runner** | `ubuntu24` · image `20261229.1.0` |
 | ✅ **Result** | **3 / 3** manager builds passed |
 
 ---
@@ -110,38 +106,26 @@ Every rooted ZIP here also needs the [SUSFS userspace module](https://github.com
 
 | Manager | Actions ccache | Actions ThinLTO | Hit rate |
 |:---|:---:|:---:|:---:|
-| **KernelSU-Next** | `false` | `false` | 105 / 2875 ( 3.65%) |
-| **SukiSU Ultra** | `false` | `false` | 105 / 2875 ( 3.65%) |
-| **ReSukiSU** | `false` | `false` | 105 / 2875 ( 3.65%) |
+| **BakaSU** | `false` | `false` | n/a |
+| **KernelSU-Next** | `false` | `false` | n/a |
+| **SukiSU-Nova** | `false` | `false` | n/a |
+
+### ccache -s — BakaSU
+
+```text
+(ccache-stats.txt not available)
+```
 
 ### ccache -s — KernelSU-Next
 
 ```text
-Cacheable calls:   2875 / 4422 (65.02%)
-  Hits:             105 / 2875 ( 3.65%)
-  Misses:          2770 / 2875 (96.35%)
-Local storage:
-  Cache size (GB):  0.5 /  4.0 (12.50%)
+(ccache-stats.txt not available)
 ```
 
-### ccache -s — SukiSU Ultra
+### ccache -s — SukiSU-Nova
 
 ```text
-Cacheable calls:   2875 / 4422 (65.02%)
-  Hits:             105 / 2875 ( 3.65%)
-  Misses:          2770 / 2875 (96.35%)
-Local storage:
-  Cache size (GB):  0.5 /  4.0 (12.50%)
-```
-
-### ccache -s — ReSukiSU
-
-```text
-Cacheable calls:   2875 / 4422 (65.02%)
-  Hits:             105 / 2875 ( 3.65%)
-  Misses:          2770 / 2875 (96.35%)
-Local storage:
-  Cache size (GB):  0.5 /  4.0 (12.50%)
+(ccache-stats.txt not available)
 ```
 
 <!-- marble-ci-cache-end -->
@@ -151,9 +135,25 @@ Local storage:
 
 | Manager | Version | Code | SUSFS | Status |
 |:---|:---|:---:|:---:|:---:|
+| **BakaSU** | `v1.0.0-177b0144@main` | `35354` | ✅ | ✅ Passed |
 | **KernelSU-Next** | `v3.2.0` | `33201` | ✅ | ✅ Passed |
-| **SukiSU Ultra** | `v4.1.3-b88403d2@HEAD` | `40813` | ✅ | ✅ Passed |
-| **ReSukiSU** | `v4.1.0-d0f59d06@ReSukiSU` | `34989` | ✅ | ✅ Passed |
+| **SukiSU-Nova** | `v3.0.0-4bec532d@builtin` | `30201` | ✅ | ✅ Passed |
+
+<details>
+<summary><b>BakaSU</b> — v1.0.0-177b0144@main · code 35354 · ✅ Passed</summary>
+
+<br/>
+
+| | |
+|:---|:---|
+| 📁 **Repository** | [`Baka-SU/BakaSU @ main`](https://github.com/Baka-SU/BakaSU) |
+| 🏷️ **Version name** | `v1.0.0-177b0144@main` |
+| 🔢 **Version code** | `35354` |
+| 🔗 **Commit** | [`177b014`](https://github.com/Baka-SU/BakaSU/commit/177b01445693d697d8d0bfb03b9a07debbdd9053) |
+| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_kver-5.10.266_bakasu-v1.0.0-177b0144-code35354_susfs-v2.4.0_r5.zip` |
+| 📦 **App** | [Manager releases](https://github.com/Baka-SU/BakaSU/releases) |
+
+</details>
 
 <details>
 <summary><b>KernelSU-Next</b> — v3.2.0 · code 33201 · ✅ Passed</summary>
@@ -166,41 +166,25 @@ Local storage:
 | 🔖 **Version** | `v3.2.0` |
 | 🔢 **Version code** | `33201` |
 | 🔗 **Commit** | [`5a8a604`](https://github.com/pershoot/KernelSU-Next/commit/5a8a604a9078c2fbfb50e2b0cba87b3a6f4da1c2) |
-| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r5.zip` |
+| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33201_susfs-v2.4.0_r5.zip` |
 | 📌 **Ref policy** | Non-SUSFS builds use official `KernelSU-Next/KernelSU-Next@dev` · SUSFS builds use `pershoot/dev-susfs` |
 | 📦 **App** | [Manager releases](https://github.com/KernelSU-Next/KernelSU-Next/releases) |
 
 </details>
 
 <details>
-<summary><b>SukiSU Ultra</b> — v4.1.3-b88403d2@HEAD · code 40813 · ✅ Passed</summary>
+<summary><b>SukiSU-Nova</b> — v3.0.0-4bec532d@builtin · code 30201 · ✅ Passed</summary>
 
 <br/>
 
 | | |
 |:---|:---|
-| 📁 **Repository** | [`SukiSU-Ultra/SukiSU-Ultra @ builtin`](https://github.com/SukiSU-Ultra/SukiSU-Ultra) |
-| 🏷️ **Version name** | `v4.1.3-b88403d2@HEAD` |
-| 🔢 **Version code** | `40813` |
-| 🔗 **Commit** | [`b88403d`](https://github.com/SukiSU-Ultra/SukiSU-Ultra/commit/b88403d2561b6e00dff84a3c851e630c62f57fd0) |
-| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_sukisu-v4.1.3-b88403d2-code40813_susfs-v2.2.0_r5.zip` |
-| 📦 **App** | [Manager releases](https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases) |
-
-</details>
-
-<details>
-<summary><b>ReSukiSU</b> — v4.1.0-d0f59d06@ReSukiSU · code 34989 · ✅ Passed</summary>
-
-<br/>
-
-| | |
-|:---|:---|
-| 📁 **Repository** | [`ReSukiSU/ReSukiSU @ main`](https://github.com/ReSukiSU/ReSukiSU) |
-| 🏷️ **Version name** | `v4.1.0-d0f59d06@ReSukiSU` |
-| 🔢 **Version code** | `34989` |
-| 🔗 **Commit** | [`88e7f51`](https://github.com/ReSukiSU/ReSukiSU/commit/88e7f51c3840436b982276ec35bf2876cfec2713) |
-| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_resukisu-v4.1.0-d0f59d06-code34989_susfs-v2.2.0_r5.zip` |
-| 📦 **App** | [Manager releases](https://github.com/ReSukiSU/ReSukiSU) |
+| 📁 **Repository** | [`SukiSU-Nova/SukiSU-Nova @ builtin`](https://github.com/SukiSU-Nova/SukiSU-Nova) |
+| 🏷️ **Version name** | `v3.0.0-4bec532d@builtin` |
+| 🔢 **Version code** | `30201` |
+| 🔗 **Commit** | [`4bec532`](https://github.com/SukiSU-Nova/SukiSU-Nova/commit/4bec532dd447e2852aa8932afa768255350c103a) |
+| 📦 **Flashable ZIP** | `AK3_marble_MELT_melt_kver-5.10.266_sukisu-nova-v3.0.0-4bec532d-code30201_susfs-v2.4.0_r5.zip` |
+| 📦 **App** | [Manager releases](https://github.com/SukiSU-Nova/SukiSU-Nova/releases) |
 
 </details>
 
@@ -210,9 +194,9 @@ Local storage:
 
 | | |
 |:---|:---|
-| 🏷️ **Version** | `v2.2.0` |
+| 🏷️ **Version** | `v2.4.0` |
 | 🌿 **Kernel branch** | `gki-android12-5.10` |
-| 🔗 **Commit** | [`4003ecf`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/4003ecf2d01c6d13fa8edf6c4f2607365738dc3d) |
+| 🔗 **Commit** | [`6f9968f`](https://gitlab.com/simonpunk/susfs4ksu/-/commit/6f9968f20f0afa11a21f40ed159262c3b3881c73) |
 | ✅ **Kconfig verified** | `CONFIG_KSU=y` · `CONFIG_KSU_SUSFS=y` |
 | 📦 **Userspace module** | [sidex15/susfs4ksu-module](https://github.com/sidex15/susfs4ksu-module/releases) |
 
@@ -226,9 +210,9 @@ If this build includes **SUSFS**, flash the kernel ZIP **and** install a compati
 
 | Manager | File | Size | SHA-256 |
 |:---|:---|:---:|:---|
-| KernelSU-Next | `AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r5.zip` | *sample* | `…` *(computed at build time)* |
-| SukiSU Ultra | `AK3_marble_MELT_melt_sukisu-v4.1.3-b88403d2-code40813_susfs-v2.2.0_r5.zip` | *sample* | `…` *(computed at build time)* |
-| ReSukiSU | `AK3_marble_MELT_melt_resukisu-v4.1.0-d0f59d06-code34989_susfs-v2.2.0_r5.zip` | *sample* | `…` *(computed at build time)* |
+| BakaSU | `AK3_marble_MELT_melt_kver-5.10.266_bakasu-v1.0.0-177b0144-code35354_susfs-v2.4.0_r5.zip` | 6B | `04b1dde7652aba5691ccd39a80834bc917071345cea075a2c7a45e32f0fda86a` |
+| KernelSU-Next | `AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33201_susfs-v2.4.0_r5.zip` | 7B | `9f4e17c63e0a6547e36c6b89cd1aaf383b98cbf0fc6539dbd519322a9416533e` |
+| SukiSU-Nova | `AK3_marble_MELT_melt_kver-5.10.266_sukisu-nova-v3.0.0-4bec532d-code30201_susfs-v2.4.0_r5.zip` | 11B | `cc243a45a3c59de0927f76284155ab6a411090bc1bcc3d14534d854480fc2b39` |
 
 Each artifact also carries `build-info.txt`, `build-info.json`, `summary.md`, `zip-audit.txt` and `ccache-stats.txt`.
 
@@ -242,20 +226,20 @@ Every resolved input, in one block. Same values in → byte-identical `Image` ou
 kernel_source:   melt
 source_repo:     mohdakil2426/android_kernel_xiaomi_marble
 source_ref:      melt-rebase
-source_commit:   3673961d444b5e2b879be97a161241243d543bd2
+source_commit:   fb35f6d7056c12ea62094aee45ea10bf903dec37
 toolchain:       android-r416183b
 clang_commit:    6e3223f76384455acde43affde3df0ea9df66c0d
 lto:             thin
 build_scope:     image-only
 enable_susfs:    true
-susfs_version:   v2.2.0
+susfs_version:   v2.4.0
 susfs_branch:    gki-android12-5.10
-susfs_commit:    4003ecf2d01c6d13fa8edf6c4f2607365738dc3d
+susfs_commit:    6f9968f20f0afa11a21f40ed159262c3b3881c73
 anykernel3:      dca9dc370838d919d56c1f59ec78b27a14a72c68
 managers:
+  bakasu: Baka-SU/BakaSU@main 177b01445693d697d8d0bfb03b9a07debbdd9053
   kernelsu-next: pershoot/KernelSU-Next@dev-susfs 5a8a604a9078c2fbfb50e2b0cba87b3a6f4da1c2
-  sukisu-ultra: SukiSU-Ultra/SukiSU-Ultra@builtin b88403d2561b6e00dff84a3c851e630c62f57fd0
-  resukisu: ReSukiSU/ReSukiSU@main 88e7f51c3840436b982276ec35bf2876cfec2713
+  sukisu-nova: SukiSU-Nova/SukiSU-Nova@builtin 4bec532dd447e2852aa8932afa768255350c103a
 ```
 
 🔏 **Provenance** — every ZIP carries an OIDC-backed [artifact attestation](https://github.com/mohdakil2426/marble-kernel-builder/attestations). Verify a download with:
@@ -278,10 +262,10 @@ gh attestation verify <zip> --repo mohdakil2426/marble-kernel-builder
 - 🧩 Kernel build that matches your **device + ROM**
 - 💾 Original `boot.img` from the same ROM/firmware stored **off-device**
 - 🧵 Free runners: avoid many parallel LOS+LLVM jobs; prefer `lto=thin`
+- 📦 [BakaSU manager app](https://github.com/Baka-SU/BakaSU/releases) for the BakaSU ZIP
 - 📦 [KernelSU-Next manager app](https://github.com/KernelSU-Next/KernelSU-Next/releases) for the KernelSU-Next ZIP
-- 📦 [SukiSU Ultra manager app](https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases) for the SukiSU Ultra ZIP
-- 📦 [ReSukiSU manager app](https://github.com/ReSukiSU/ReSukiSU) for the ReSukiSU ZIP
-- 🛡️ [KSU SUSFS module](https://github.com/sidex15/susfs4ksu-module/releases) matching `v2.2.0`
+- 📦 [SukiSU-Nova manager app](https://github.com/SukiSU-Nova/SukiSU-Nova/releases) for the SukiSU-Nova ZIP
+- 🛡️ [KSU SUSFS module](https://github.com/sidex15/susfs4ksu-module/releases) matching `v2.4.0`
 
 </details>
 
@@ -310,9 +294,9 @@ gh attestation verify <zip> --repo mohdakil2426/marble-kernel-builder
 |:---|:---|
 | 🧑‍💻 **Kernel source** | [Melt](https://github.com/mohdakil2426/android_kernel_xiaomi_marble) (`mohdakil2426/android_kernel_xiaomi_marble`) |
 | 📦 **AnyKernel3** | [osm0sis/AnyKernel3](https://github.com/osm0sis/AnyKernel3) |
+| 🔑 **BakaSU** | [`Baka-SU/BakaSU`](https://github.com/Baka-SU/BakaSU) |
 | 🔑 **KernelSU-Next** | [`pershoot/KernelSU-Next`](https://github.com/pershoot/KernelSU-Next) |
-| 🔑 **SukiSU Ultra** | [`SukiSU-Ultra/SukiSU-Ultra`](https://github.com/SukiSU-Ultra/SukiSU-Ultra) |
-| 🔑 **ReSukiSU** | [`ReSukiSU/ReSukiSU`](https://github.com/ReSukiSU/ReSukiSU) |
+| 🔑 **SukiSU-Nova** | [`SukiSU-Nova/SukiSU-Nova`](https://github.com/SukiSU-Nova/SukiSU-Nova) |
 | 🛡️ **SUSFS** | [simonpunk/susfs4ksu](https://gitlab.com/simonpunk/susfs4ksu) |
 
 ---

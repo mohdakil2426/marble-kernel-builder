@@ -21,6 +21,7 @@ required_core_patterns=(
   'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
   'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
   'persist-credentials: false'
   'git clone --filter=blob:none --no-checkout --depth=1'
@@ -28,17 +29,21 @@ required_core_patterns=(
   'ANDROID_CLANG_REF_COMMIT'
   'LLVM_22_1_8_SHA256'
   'inputs.toolchain'
+  'cache_mode:'
+  'cache_mode='
+  "inputs.cache_mode == 'seed'"
   'compression-level: 0'
   'retention-days: 30'
-  'marble-builder-ccache-v4-'
+  'marble-builder-ccache-v5-'
   'Restore ThinLTO cache'
   'Save ThinLTO cache'
-  'marble-builder-thinlto-v1-'
+  'marble-builder-thinlto-v2-'
   'runner_image_version='
   'ccache_hit='
   'publish_step_summary'
   'Read manager build metadata'
   'Write build-info JSON'
+  'kernel-source/release/zip-audit.txt'
   'Generate artifact attestation'
   'name=marble-flash-${{ inputs.artifact_label }}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}'
 )
@@ -46,6 +51,69 @@ required_core_patterns=(
 for pattern in "${required_core_patterns[@]}"; do
   grep -Fq "${pattern}" "${core}" || {
     echo "FAIL: build-core missing pattern: ${pattern}" >&2
+    exit 1
+  }
+done
+
+if grep -Fq 'kernel_source/release/' "${core}"; then
+  echo "FAIL: build-core upload paths must use kernel-source/release/ (hyphen), not kernel_source/release/" >&2
+  exit 1
+fi
+
+# Security isolation: jobs.build must stay contents:read only with no job-wide GH_TOKEN or OIDC attestation.
+build_job="$(awk '/^  build:/{f=1} /^  attest:/{f=0} f' "${core}")"
+[[ -n "${build_job}" ]] || {
+  echo "FAIL: build-core missing jobs.build block" >&2
+  exit 1
+}
+grep -Fq 'contents: read' <<<"${build_job}" || {
+  echo "FAIL: jobs.build must grant contents: read" >&2
+  exit 1
+}
+if grep -Eq 'id-token: write|attestations: write|actions/attest' <<<"${build_job}"; then
+  echo "FAIL: jobs.build must not hold OIDC/attestation permissions or run actions/attest" >&2
+  exit 1
+fi
+build_job_env="$(awk '/^    env:/{f=1} /^    steps:/{f=0} f' <<<"${build_job}")"
+if grep -Fq 'GH_TOKEN:' <<<"${build_job_env}"; then
+  echo "FAIL: jobs.build.env must not expose job-wide GH_TOKEN" >&2
+  exit 1
+fi
+resolve_refs_step="$(awk '/^      - name: Resolve refs$/{f=1; next} f && /^      - name:/{exit} f' <<<"${build_job}")"
+grep -Fq 'GH_TOKEN: ${{ github.token }}' <<<"${resolve_refs_step}" || {
+  echo "FAIL: Resolve refs step must receive step-scoped GH_TOKEN" >&2
+  exit 1
+}
+
+# Isolated downstream attest job owns OIDC and attestation permissions.
+attest_job="$(awk '/^  attest:/{f=1} f' "${core}")"
+[[ -n "${attest_job}" ]] || {
+  echo "FAIL: build-core missing isolated jobs.attest job" >&2
+  exit 1
+}
+for attest_pattern in \
+  'needs: build' \
+  'contents: read' \
+  'id-token: write' \
+  'attestations: write' \
+  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' \
+  'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
+do
+  grep -Fq "${attest_pattern}" <<<"${attest_job}" || {
+    echo "FAIL: jobs.attest missing pattern: ${attest_pattern}" >&2
+    exit 1
+  }
+done
+if grep -Fq 'contents: write' <<<"${attest_job}"; then
+  echo "FAIL: jobs.attest must not grant contents: write" >&2
+  exit 1
+fi
+
+# Cache saves must be gated by inputs.cache_mode == 'seed'.
+for save_step in 'Save ccache' 'Check ThinLTO cache before save' 'Save ThinLTO cache'; do
+  step_block="$(grep -F -A3 "name: ${save_step}" "${core}" || true)"
+  grep -Fq "inputs.cache_mode == 'seed'" <<<"${step_block}" || {
+    echo "FAIL: ${save_step} must require inputs.cache_mode == 'seed'" >&2
     exit 1
   }
 done
@@ -84,8 +152,8 @@ grep -Fq 'compression=true' scripts/build-kernel.sh || {
   exit 1
 }
 
-grep -Fq 'compression_level=6' scripts/build-kernel.sh || {
-  echo "FAIL: ccache compression_level=6 should be configured when supported" >&2
+grep -Fq 'compression_level=1' scripts/build-kernel.sh || {
+  echo "FAIL: ccache compression_level=1 should be configured when supported" >&2
   exit 1
 }
 
@@ -105,13 +173,13 @@ grep -Fq 'echo "lto=${LTO:-thin}"' .github/workflows/build-core.yml || {
   exit 1
 }
 
-grep -Fq 'source scripts/lib/summary-common.sh' scripts/generate-build-summary.sh || {
-  echo "FAIL: single summary does not use shared summary helpers" >&2
+grep -Fq 'marble.py" build-summary' scripts/generate-build-summary.sh || {
+  echo "FAIL: single summary does not delegate to scripts/marble.py" >&2
   exit 1
 }
 
-grep -Fq 'source scripts/lib/summary-common.sh' scripts/generate-matrix-summary.sh || {
-  echo "FAIL: matrix summary does not use shared summary helpers" >&2
+grep -Fq 'marble.py" matrix-summary' scripts/generate-matrix-summary.sh || {
+  echo "FAIL: matrix summary does not delegate to scripts/marble.py" >&2
   exit 1
 }
 
@@ -213,16 +281,47 @@ grep -Fq 'build_source_all:' "${matrix}" || {
   echo "FAIL: matrix workflow missing build_source_all checkbox" >&2
   exit 1
 }
-for separator in manager config; do
-  grep -Fq "ui_separator_${separator}_fake_button:" "${matrix}" || {
-    echo "FAIL: matrix workflow missing UI separator input: ui_separator_${separator}_fake_button" >&2
+for mgr_input in build_sukisu_nova build_bakasu; do
+  grep -Fq "${mgr_input}:" "${matrix}" || {
+    echo "FAIL: matrix workflow missing manager input: ${mgr_input}" >&2
     exit 1
   }
 done
-if grep -Eq 'inputs\.ui_separator_|UI_SEPARATOR_' "${matrix}"; then
-  echo "FAIL: UI separator dummy inputs must not be wired into the build" >&2
+if grep -Eq '^      build_sukisu_ultra:|^      build_resukisu:' "${matrix}"; then
+  echo "FAIL: obsolete sukisu-ultra/resukisu inputs remain in build-matrix.yml" >&2
   exit 1
 fi
+grep -Fq -- '- v2.4.0' "${matrix}" || {
+  echo "FAIL: matrix workflow susfs_version missing option: v2.4.0" >&2
+  exit 1
+}
+if grep -Eq 'ui_separator_manager_fake_button|ui_separator_config_fake_button|inputs\.ui_separator_|UI_SEPARATOR_' "${matrix}"; then
+  echo "FAIL: fake UI separator inputs must be removed from build-matrix.yml" >&2
+  exit 1
+fi
+
+for out_key in 'matrix:' 'seed_matrix:' 'fanout_matrix:' 'has_fanout:'; do
+  grep -Fq "${out_key}" "${matrix}" || {
+    echo "FAIL: matrix setup missing output: ${out_key}" >&2
+    exit 1
+  }
+done
+
+for seed_fanout_pattern in \
+  '  seed:' \
+  '  fanout:' \
+  'needs.setup.outputs.seed_matrix' \
+  'needs.setup.outputs.fanout_matrix' \
+  "needs.setup.outputs.has_fanout == 'true'" \
+  'max-parallel: 16' \
+  'cache_mode: seed' \
+  'cache_mode: restore-only'
+do
+  grep -Fq "${seed_fanout_pattern}" "${matrix}" || {
+    echo "FAIL: matrix workflow missing seed/fanout pattern: ${seed_fanout_pattern}" >&2
+    exit 1
+  }
+done
 
 grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   echo "FAIL: build-core does not apply optional kernel source-local patches" >&2
@@ -383,8 +482,12 @@ grep -Fq 'name: Create ZIP-only draft release' "${matrix}" || {
 
 required_matrix_release_patterns=(
   'inputs.create_draft_release == true'
-  "needs.build.result == 'success'"
+  'needs: [seed, fanout, aggregate-summary]'
+  "needs.seed.result == 'success' || needs.seed.result == 'skipped'"
+  "needs.fanout.result == 'success' || needs.fanout.result == 'skipped'"
   "needs.aggregate-summary.result == 'success'"
+  'marble-all-r'
+  'marble-multi-'
   'contents: write'
   'bash scripts/prepare-promoted-release.sh'
   'mapfile -t release_assets < release-assets.txt'
@@ -473,18 +576,65 @@ grep -Fq 'package-ecosystem: github-actions' .github/dependabot.yml || {
   echo "FAIL: Dependabot does not track GitHub Actions" >&2
   exit 1
 }
+grep -Fq 'package-ecosystem: docker' .github/dependabot.yml || {
+  echo "FAIL: Dependabot does not track Docker images" >&2
+  exit 1
+}
+grep -Fq 'directory: /docker' .github/dependabot.yml || {
+  echo "FAIL: Dependabot docker ecosystem must target /docker" >&2
+  exit 1
+}
+
+[[ -f .github/workflows/build-env-images.yml ]] || {
+  echo "FAIL: optional GHCR builder image workflow is missing" >&2
+  exit 1
+}
+[[ -f docker/Dockerfile.marble-env ]] || {
+  echo "FAIL: Dockerfile.marble-env is missing" >&2
+  exit 1
+}
 
 [[ -f "${preflight}" ]] || {
   echo "FAIL: preflight workflow is missing" >&2
   exit 1
 }
 
-for pattern in 'bash tests/test-*.sh' 'bash -n scripts/*.sh scripts/lib/*.sh tests/*.sh' 'actionlint' 'shellcheck -e SC1090,SC1091,SC2016,SC2153,SC2154'; do
+for pattern in \
+  'for test_script in tests/test-*.sh' \
+  'bash -n scripts/*.sh scripts/lib/*.sh tests/*.sh' \
+  'python3 -m unittest discover' \
+  'actionlint' \
+  'shellcheck -e SC1090,SC1091,SC2016,SC2153,SC2154'
+do
   grep -Fq "${pattern}" "${preflight}" || {
     echo "FAIL: preflight workflow missing pattern: ${pattern}" >&2
     exit 1
   }
 done
+
+for pattern in \
+  'needs: [setup, seed, fanout]' \
+  "needs.setup.result == 'success'" \
+  "needs.seed.result != 'skipped' || needs.fanout.result != 'skipped'" \
+  'timeout-minutes: 10'
+do
+  grep -Fq "${pattern}" "${matrix}" || {
+    echo "FAIL: matrix workflow missing safety pattern: ${pattern}" >&2
+    exit 1
+  }
+done
+
+for pattern in "steps.cache-context.outputs.key != ''" "steps.cache-context.outputs.thinlto_key != ''" 'find "${patch_dir}" -type f -print0' 'marble-builder-llvm-v2-'; do
+  grep -Fq "${pattern}" "${core}" || {
+    echo "FAIL: build-core missing Phase 0/1 pattern: ${pattern}" >&2
+    exit 1
+  }
+done
+
+grep -Fq 'timeout-minutes: 10' "${preflight}" || {
+  echo "FAIL: preflight workflow missing timeout-minutes: 10" >&2
+  exit 1
+}
 
 [[ ! -e "${promote}" ]] || {
   echo "FAIL: separate promote workflow must be removed for same-run draft releases" >&2

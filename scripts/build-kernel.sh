@@ -11,16 +11,11 @@ JOBS="${JOBS:-$(nproc)}"
 USE_CCACHE="${USE_CCACHE:-true}"
 TOOLCHAIN="${TOOLCHAIN:-android-r416183b}"
 
-# Free GitHub-hosted runners (~7 GiB) often OOM (exit 137) while linking vmlinux
-# with LLVM 22 at full -j$(nproc). Cap parallelism for the heavy toolchain.
-# Free defaults: LLVM JOBS<=2, THINLTO_JOBS=2 (see ThinLTO wrapper below).
-# Self-hosted override examples:
-#   JOBS_FORCE=1 JOBS=8 THINLTO_JOBS=4
-if [[ -z "${JOBS_FORCE:-}" ]]; then
-  if [[ "${TOOLCHAIN}" == "llvm-22.1.8" ]] && (( JOBS > 2 )); then
-    echo "Capping JOBS from ${JOBS} to 2 for ${TOOLCHAIN} (OOM-safe on free runners)"
-    JOBS=2
-  fi
+# Use full runner vCPUs by default (15 GiB RAM runners). Optional JOBS_CAP env
+# lets callers explicitly cap parallelism when desired.
+if [[ -n "${JOBS_CAP:-}" && "${JOBS_CAP}" =~ ^[0-9]+$ ]] && (( JOBS > JOBS_CAP )); then
+  echo "Capping JOBS from ${JOBS} to ${JOBS_CAP} (JOBS_CAP)"
+  JOBS="${JOBS_CAP}"
 fi
 
 pushd "${KERNEL_DIR}" >/dev/null
@@ -30,9 +25,16 @@ export ARCH
 export SUBARCH="${ARCH}"
 export KBUILD_BUILD_USER="${KBUILD_BUILD_USER:-marble}"
 export KBUILD_BUILD_HOST="${KBUILD_BUILD_HOST:-github-actions}"
+if [[ -z "${KBUILD_BUILD_TIMESTAMP:-}" ]]; then
+  git_timestamp="$(git log -1 --format=%cD 2>/dev/null || true)"
+  if [[ -n "${git_timestamp}" ]]; then
+    export KBUILD_BUILD_TIMESTAMP="${git_timestamp}"
+  fi
+fi
 export CCACHE_DIR="${CCACHE_DIR:-${HOME}/.ccache}"
 export CCACHE_COMPILERCHECK=content
 export CCACHE_NOHASHDIR=true
+export CCACHE_SLOPPINESS=include_file_mtime,time_macros,file_macro
 
 if [[ -n "${ANDROID_CLANG_BIN:-}" ]]; then
   if [[ ! -x "${ANDROID_CLANG_BIN}/clang" ]]; then
@@ -52,7 +54,7 @@ if [[ "${USE_CCACHE}" == "true" ]] && command -v ccache >/dev/null 2>&1; then
   fi
   ccache -o compression=true
   # compression_level is supported on modern ccache; ignore if unavailable.
-  ccache -o compression_level=6 2>/dev/null || true
+  ccache -o compression_level=1 2>/dev/null || true
   ccache -z || true
 else
   export CC="clang"
@@ -106,7 +108,7 @@ if [[ "${MANAGER}" != "none" ]]; then
   scripts/config --file "${OUT_DIR}/.config" -e KSU
 fi
 if [[ "${ENABLE_SUSFS}" == "true" ]]; then
-  scripts/config --file "${OUT_DIR}/.config" -e KSU_SUSFS
+  scripts/config --file "${OUT_DIR}/.config" -d KSU_TRACEPOINT_HOOK -d KSU_MANUAL_HOOK -e KSU_SUSFS
 fi
 
 # Apply selectable Clang LTO for all presets (including gki_fragments / Melt).
@@ -146,13 +148,35 @@ if [[ "${ENABLE_SUSFS}" == "true" ]] && ! grep -q '^CONFIG_KSU_SUSFS=y$' "${OUT_
   exit 1
 fi
 
+case "${LTO}" in
+  thin)
+    if ! grep -q '^CONFIG_LTO_CLANG_THIN=y$' "${OUT_DIR}/.config"; then
+      echo "::error::CONFIG_LTO_CLANG_THIN is not enabled in the final kernel config"
+      exit 1
+    fi
+    ;;
+  full)
+    if ! grep -q '^CONFIG_LTO_CLANG_FULL=y$' "${OUT_DIR}/.config"; then
+      echo "::error::CONFIG_LTO_CLANG_FULL is not enabled in the final kernel config"
+      exit 1
+    fi
+    ;;
+  none)
+    if grep -Eq '^CONFIG_LTO_CLANG_(THIN|FULL)=y$' "${OUT_DIR}/.config"; then
+      echo "::error::Clang LTO (thin or full) is unexpectedly enabled in the final kernel config for LTO=none"
+      exit 1
+    fi
+    ;;
+esac
+
 targets=(Image)
 if [[ "${BUILD_SCOPE}" == "full" ]]; then
   targets+=(modules dtbs)
 fi
 
+make_args=(-j"${JOBS}" O="${OUT_DIR}" ARCH="${ARCH}" LLVM=1 LLVM_IAS=1 CC="${CC}")
 if [[ "${LTO}" == "thin" ]]; then
-  # Cap ThinLTO parallel codegen on free runners (~7 GiB) to avoid OOM during link.
+  # Cap ThinLTO parallel codegen to avoid OOM spikes during link.
   THINLTO_JOBS="${THINLTO_JOBS:-2}"
   # WildKernels-style durable ThinLTO cache (restored/saved by the workflow when present).
   THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR:-${HOME}/.cache/thinlto}"
@@ -164,13 +188,47 @@ if [[ "${LTO}" == "thin" ]]; then
       "${THINLTO_JOBS}" "${THINLTO_CACHE_DIR}"
   } > "${wrapper}"
   chmod +x "${wrapper}"
-  export LD="${wrapper}"
-  export HOSTLD="${wrapper}"
+  # Pass LD on the make command line so Linux 5.10 Makefile does not override it under LLVM=1.
+  # Do not set HOSTLD so host tools never receive --thinlto-* flags.
+  make_args+=(LD="${wrapper}")
   export THINLTO_CACHE_DIR
   echo "ThinLTO jobs=${THINLTO_JOBS} cache=${THINLTO_CACHE_DIR} via ${wrapper}" | tee -a "${RELEASE_DIR}/build.log"
 fi
 
-make -j"${JOBS}" O="${OUT_DIR}" ARCH="${ARCH}" LLVM=1 LLVM_IAS=1 CC="${CC}" "${targets[@]}" 2>&1 | tee -a "${RELEASE_DIR}/build.log"
+make_cmd=(make "${make_args[@]}" "${targets[@]}")
+if [[ -x /usr/bin/time ]]; then
+  make_cmd=(/usr/bin/time -v -o "${RELEASE_DIR}/build-time.txt" "${make_cmd[@]}")
+fi
+"${make_cmd[@]}" 2>&1 | tee -a "${RELEASE_DIR}/build.log"
+
+thinlto_cache_files=0
+thinlto_cache_bytes=0
+if [[ "${LTO}" == "thin" ]]; then
+  thinlto_cache_files="$(find "${THINLTO_CACHE_DIR}" -type f 2>/dev/null | wc -l | tr -d '[:space:]')"
+  thinlto_cache_bytes="$(du -sb "${THINLTO_CACHE_DIR}" 2>/dev/null | awk '{print $1}' || true)"
+  thinlto_cache_bytes="${thinlto_cache_bytes:-0}"
+  {
+    echo "thinlto_cache_files=${thinlto_cache_files}"
+    echo "thinlto_cache_bytes=${thinlto_cache_bytes}"
+  } > "${RELEASE_DIR}/thinlto-stats.env"
+  if [[ "${thinlto_cache_bytes}" -eq 0 ]]; then
+    echo "::warning::ThinLTO cache directory is empty after build: ${THINLTO_CACHE_DIR}"
+  fi
+fi
+
+peak_rss_mb=""
+if [[ -f "${RELEASE_DIR}/build-time.txt" ]]; then
+  peak_rss_kb="$(sed -nE 's/^[[:space:]]*Maximum resident set size \(kbytes\):[[:space:]]*([0-9]+).*/\1/p' "${RELEASE_DIR}/build-time.txt" | head -n1 || true)"
+  if [[ "${peak_rss_kb}" =~ ^[0-9]+$ ]]; then
+    peak_rss_mb="$(( (peak_rss_kb + 512) / 1024 ))"
+  fi
+fi
+{
+  echo "jobs_used=${JOBS}"
+  echo "peak_rss_mb=${peak_rss_mb}"
+  echo "thinlto_cache_files=${thinlto_cache_files}"
+  echo "thinlto_cache_bytes=${thinlto_cache_bytes}"
+} > "${RELEASE_DIR}/build-metrics.env"
 
 image_path="${OUT_DIR}/arch/arm64/boot/Image"
 if [[ ! -s "${image_path}" ]]; then

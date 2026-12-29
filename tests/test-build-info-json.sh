@@ -13,18 +13,18 @@ cat > "${release_dir}/build-info.txt" <<'INFO'
 source_repo=mohdakil2426/android_kernel_xiaomi_marble
 source_ref=melt-rebase
 source_commit=3673961d444b5e2b879be97a161241243d543bd2
-manager=resukisu
-manager_repo=ReSukiSU/ReSukiSU
+manager=bakasu
+manager_repo=Baka-SU/BakaSU
 manager_ref=main
-manager_commit=88e7f51c3840436b982276ec35bf2876cfec2713
-manager_build_version_code=34990
-manager_build_version_name=v4.1.0-88e7f51c@ReSukiSU
-manager_supported_line=MKSU,RKSU,KOWSU,SukiSU-Ultra,ReSukiSU
+manager_commit=177b01443840436b982276ec35bf2876cfec2713
+manager_build_version_code=35354
+manager_build_version_name=v1.0.0-177b0144@main
+manager_supported_line=KernelSU Official,KOWSU,BakaSU
 enable_susfs=true
 susfs_reported_version=v2.2.0
 INFO
 cat > "${release_dir}/zip-name.env" <<'ENV'
-zip_name=AK3_marble_MELT_melt_resukisu-v4.1.0-code34990_susfs-v2.2.0_r7.zip
+zip_name=AK3_marble_MELT_melt_bakasu-v1.0.0-code35354_susfs-v2.2.0_r7.zip
 zip_sha256=abc123
 ENV
 
@@ -45,19 +45,17 @@ with open(sys.argv[1], encoding="utf-8") as fh:
     data = json.load(fh)
 
 assert data["source"]["repo"] == "mohdakil2426/android_kernel_xiaomi_marble"
-assert data["manager"]["name"] == "resukisu"
-assert data["manager"]["build"]["version_code"] == "34990"
-assert data["manager"]["build"]["version_name"] == "v4.1.0-88e7f51c@ReSukiSU"
+assert data["manager"]["name"] == "bakasu"
+assert data["manager"]["build"]["version_code"] == "35354"
+assert data["manager"]["build"]["version_name"] == "v1.0.0-177b0144@main"
 assert data["manager"]["build"]["supported"] == [
-    "MKSU",
-    "RKSU",
+    "KernelSU Official",
     "KOWSU",
-    "SukiSU-Ultra",
-    "ReSukiSU",
+    "BakaSU",
 ]
 assert data["susfs"]["enabled"] is True
 assert data["susfs"]["reported_version"] == "v2.2.0"
-assert data["artifact"]["zip_name"].startswith("AK3_marble_MELT_melt_resukisu")
+assert data["artifact"]["zip_name"].startswith("AK3_marble_MELT_melt_bakasu")
 assert data["artifact"]["zip_sha256"] == "abc123"
 PY
 

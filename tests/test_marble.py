@@ -1,0 +1,1054 @@
+"""Unit tests for scripts/marble.py (pure stdlib unittest, pytest-compatible)."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+MARBLE_PY = REPO_ROOT / "scripts" / "marble.py"
+
+ALL_PRESETS = [
+    ("melt", "MELT"),
+    ("lineageos-23.2", "LOS"),
+    ("lineageos-24.0", "LOS"),
+    ("evolution-x", "LOS"),
+    ("aosp-pablo-16", "LOS"),
+    ("aosp-pablo-17", "LOS"),
+    ("pa-gr-calcite", "LOS"),
+    ("pa-gr-vauxite", "LOS"),
+]
+
+_STRIP_ENV_PREFIXES = (
+    "BUILD_",
+    "GITHUB_",
+    "KERNEL_",
+    "MANAGER",
+    "SUSFS_",
+    "SOURCE_",
+    "MARBLE_",
+)
+_STRIP_ENV_KEYS = {
+    "ENABLE_SUSFS",
+    "LTO",
+    "TOOLCHAIN",
+    "ROM_FAMILY",
+    "PACKAGE_FAMILY",
+    "RELEASE_DIR",
+    "RESOLVED_REFS_FILE",
+}
+
+
+def _clean_env(**overrides: str) -> dict[str, str]:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in _STRIP_ENV_KEYS and not k.startswith(_STRIP_ENV_PREFIXES)
+    }
+    env.update(overrides)
+    return env
+
+
+def _run_marble(
+    *args: str,
+    env: dict[str, str] | None = None,
+    cwd: Path | None = None,
+) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(MARBLE_PY), *args],
+        cwd=str(cwd or REPO_ROOT),
+        env=_clean_env() if env is None else env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def _parse_env_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, raw = line.split("=", 1)
+        raw = raw.strip()
+        if not raw:
+            values[key.strip()] = ""
+            continue
+        parts = shlex.split(raw)
+        values[key.strip()] = parts[0] if len(parts) == 1 else raw
+    return values
+
+
+def _parse_plain_kv(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if not line or line.lstrip().startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        values[key.strip()] = value
+    return values
+
+
+def _build_zip_fixture(
+    case_dir: Path,
+    *,
+    omit_entry: str | None = None,
+    tamper_zip_image: bool = False,
+    include_readme: bool = False,
+    zip_name: str = "AK3_marble_MELT_melt_noroot_r1.zip",
+) -> Path:
+    release_dir = case_dir / "release"
+    release_dir.mkdir(parents=True, exist_ok=True)
+
+    image_bytes = b"ARM64" + (b"\x00" * 5_100_000)
+    (release_dir / "Image").write_bytes(image_bytes)
+
+    entries: dict[str, bytes] = {
+        "Image": (b"TAMPER" + image_bytes[6:]) if tamper_zip_image else image_bytes,
+        "anykernel.sh": b"#!/sbin/sh\n",
+        "banner": b"Marble Kernel\n",
+        "LICENSE": b"GPL\n",
+        "META-INF/com/google/android/update-binary": b"#!/sbin/sh\n",
+        "META-INF/com/google/android/updater-script": b"#AK3\n",
+        "tools/ak3-core.sh": b"#core\n",
+        "tools/busybox": b"busybox",
+        "tools/magiskboot": b"magiskboot",
+    }
+    if include_readme:
+        entries["README.md"] = b"# should not be packaged\n"
+
+    zip_path = release_dir / zip_name
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for name, data in entries.items():
+            if name == omit_entry:
+                continue
+            zf.writestr(name, data)
+
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    (release_dir / "zip-name.env").write_text(
+        f"zip_name={zip_name}\nzip_sha256={digest}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return release_dir
+
+
+def _make_summary_artifact(
+    artifact_dir: Path,
+    *,
+    kernel_source: str,
+    kernel_source_display: str,
+    kernel_source_author: str,
+    rom_support: str,
+    package_family: str,
+    source_repo: str,
+    source_ref: str,
+    source_commit: str,
+    toolchain: str,
+    compiler_version: str,
+    compiler_commit: str,
+    defconfig_mode: str,
+    defconfig: str,
+    base_defconfig: str,
+    manager: str,
+    manager_repo: str,
+    manager_ref: str,
+    manager_commit: str,
+    build_code: str,
+    build_name: str,
+    zip_name: str,
+    enable_susfs: str = "true",
+    susfs_commit: str = "4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
+) -> None:
+    artifact_dir.mkdir(parents=True, exist_ok=True)
+    zip_path = artifact_dir / zip_name
+    zip_path.write_bytes(f"payload-{kernel_source}-{manager}\n".encode())
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    (artifact_dir / f"{zip_name}.sha256").write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
+    (artifact_dir / "zip-name.env").write_text(f"zip_name={zip_name}\nzip_sha256={digest}\n", encoding="utf-8")
+    (artifact_dir / "ccache-stats.txt").write_text("Cacheable calls: 100 / 100 (100.0%)\n", encoding="utf-8")
+    info_lines = [
+        f"kernel_source={kernel_source}",
+        f"kernel_source_display={kernel_source_display}",
+        f"kernel_source_author={kernel_source_author}",
+        f"rom_support={rom_support}",
+        f"package_family={package_family}",
+        f"source_repo={source_repo}",
+        f"source_ref={source_ref}",
+        f"source_commit={source_commit}",
+        f"defconfig_mode={defconfig_mode}",
+        f"defconfig={defconfig}",
+        f"base_defconfig={base_defconfig}",
+        "workflow_run=https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/42",
+        "runner_image_os=ubuntu24",
+        "runner_image_version=20261229.1.0",
+        f"android_clang_version={compiler_version}",
+        f"android_clang_commit={compiler_commit}",
+        f"toolchain={toolchain}",
+        "lto=thin",
+        "ccache_hit=true",
+        "thinlto_cache_hit=false",
+        f"manager={manager}",
+        f"manager_repo={manager_repo}",
+        f"manager_ref={manager_ref}",
+        f"manager_commit={manager_commit}",
+        "manager_tag=",
+        "manager_version_code=",
+        f"manager_build_version_code={build_code}",
+        f"manager_build_version_name={build_name}",
+        "manager_build_tag=",
+        "manager_signature_size=",
+        "manager_signature_hash=",
+        "manager_supported_line=",
+        f"enable_susfs={enable_susfs}",
+        "susfs_version=v2.2.0",
+        "susfs_kernel_branch=gki-android12-5.10",
+        f"susfs_ref={susfs_commit}",
+        f"susfs_commit={susfs_commit}",
+        "susfs_reported_version=v2.2.0",
+        f"susfs_url=https://gitlab.com/simonpunk/susfs4ksu/-/commit/{susfs_commit}",
+    ]
+    (artifact_dir / "build-info.txt").write_text("\n".join(info_lines) + "\n", encoding="utf-8")
+
+
+class TestResolveSource(unittest.TestCase):
+    def test_all_eight_presets_resolve_with_expected_package_family(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            for preset, expected_family in ALL_PRESETS:
+                with self.subTest(preset=preset):
+                    env_file = tmp_path / f"{preset}.env"
+                    gh_env = tmp_path / f"{preset}.gh_env"
+                    gh_out = tmp_path / f"{preset}.gh_out"
+                    gh_env.write_text("", encoding="utf-8")
+                    gh_out.write_text("", encoding="utf-8")
+
+                    proc = _run_marble(
+                        "resolve-source",
+                        env=_clean_env(
+                            KERNEL_SOURCE=preset,
+                            KERNEL_SOURCE_ENV_FILE=str(env_file),
+                            GITHUB_ENV=str(gh_env),
+                            GITHUB_OUTPUT=str(gh_out),
+                        ),
+                    )
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+                    parsed = _parse_env_file(env_file)
+                    self.assertEqual(parsed["KERNEL_SOURCE"], preset)
+                    self.assertEqual(parsed["PACKAGE_FAMILY"], expected_family)
+                    self.assertIn("/", parsed["SOURCE_REPO"])
+                    self.assertTrue(parsed["SOURCE_REF"])
+
+                    out_kv = _parse_plain_kv(gh_out)
+                    self.assertEqual(out_kv["kernel_source"], preset)
+                    self.assertEqual(out_kv["source_repo"], parsed["SOURCE_REPO"])
+                    self.assertEqual(out_kv["source_ref"], parsed["SOURCE_REF"])
+                    self.assertEqual(out_kv["kernel_source_display"], parsed["KERNEL_SOURCE_DISPLAY"])
+
+    def test_source_ref_override(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / "kernel-source.env"
+            proc = _run_marble(
+                "resolve-source",
+                env=_clean_env(
+                    KERNEL_SOURCE="lineageos-23.2",
+                    SOURCE_REF="custom-test-branch",
+                    KERNEL_SOURCE_ENV_FILE=str(env_file),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            parsed = _parse_env_file(env_file)
+            self.assertEqual(parsed["SOURCE_REF"], "custom-test-branch")
+
+    def test_unknown_preset_fails_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / "kernel-source.env"
+            proc = _run_marble(
+                "resolve-source",
+                env=_clean_env(
+                    KERNEL_SOURCE="does-not-exist",
+                    KERNEL_SOURCE_ENV_FILE=str(env_file),
+                ),
+            )
+            self.assertNotEqual(proc.returncode, 0)
+
+
+class TestResolveToolchain(unittest.TestCase):
+    def test_auto_picks_recommended_toolchain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cases = [
+                ("lineageos-23.2", "llvm-22.1.8"),
+                ("melt", "android-r416183b"),
+            ]
+            for preset, expected_tc in cases:
+                with self.subTest(preset=preset):
+                    env_file = tmp_path / f"{preset}.env"
+                    proc = _run_marble(
+                        "resolve-toolchain",
+                        env=_clean_env(
+                            KERNEL_SOURCE=preset,
+                            TOOLCHAIN="auto",
+                            KERNEL_SOURCE_ENV_FILE=str(env_file),
+                        ),
+                    )
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+                    self.assertIn(f"TOOLCHAIN={expected_tc}", proc.stdout.splitlines())
+
+    def test_explicit_override_sticks(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cases = [
+                ("lineageos-23.2", "android-r416183b"),
+                ("melt", "llvm-22.1.8"),
+            ]
+            for preset, override in cases:
+                with self.subTest(preset=preset, override=override):
+                    env_file = tmp_path / f"{preset}-{override}.env"
+                    proc = _run_marble(
+                        "resolve-toolchain",
+                        env=_clean_env(
+                            KERNEL_SOURCE=preset,
+                            TOOLCHAIN=override,
+                            KERNEL_SOURCE_ENV_FILE=str(env_file),
+                        ),
+                    )
+                    self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+                    self.assertIn(f"TOOLCHAIN={override}", proc.stdout.splitlines())
+
+
+class TestValidateInputs(unittest.TestCase):
+    def _base(self, **overrides: str) -> dict[str, str]:
+        params = {
+            "KERNEL_SOURCE": "melt",
+            "SOURCE_REPO": "mohdakil2426/android_kernel_xiaomi_marble",
+            "SOURCE_REF": "melt-rebase",
+            "MANAGER": "none",
+            "MANAGER_REF": "",
+            "ENABLE_SUSFS": "false",
+            "SUSFS_VERSION": "latest",
+            "SUSFS_KERNEL_BRANCH": "gki-android12-5.10",
+            "BUILD_SCOPE": "image-only",
+            "LTO": "thin",
+        }
+        params.update(overrides)
+        return _clean_env(**params)
+
+    def test_rejects_none_and_kernelsu_with_susfs(self) -> None:
+        for manager in ("none", "kernelsu"):
+            with self.subTest(manager=manager):
+                proc = _run_marble("validate-inputs", env=self._base(MANAGER=manager, ENABLE_SUSFS="true"))
+                self.assertNotEqual(proc.returncode, 0, msg=f"Expected rejection for {manager} + SUSFS")
+
+    def test_accepts_supported_managers_with_susfs(self) -> None:
+        for manager, expected_ref in (
+            ("kernelsu-next", "dev-susfs"),
+            ("sukisu-nova", "builtin"),
+            ("bakasu", "main"),
+        ):
+            with self.subTest(manager=manager):
+                proc = _run_marble(
+                    "validate-inputs",
+                    env=self._base(MANAGER=manager, ENABLE_SUSFS="true", MANAGER_REF=""),
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+                proc_ok_ref = _run_marble(
+                    "validate-inputs",
+                    env=self._base(MANAGER=manager, ENABLE_SUSFS="true", MANAGER_REF=expected_ref),
+                )
+                self.assertEqual(proc_ok_ref.returncode, 0, msg=proc_ok_ref.stderr + proc_ok_ref.stdout)
+
+                proc_bad_ref = _run_marble(
+                    "validate-inputs",
+                    env=self._base(MANAGER=manager, ENABLE_SUSFS="true", MANAGER_REF="wrong-ref"),
+                )
+                self.assertNotEqual(proc_bad_ref.returncode, 0, msg=f"Expected MANAGER_REF rejection for {manager}")
+
+    def test_susfs_v240_accepted_and_v220_warns(self) -> None:
+        for manager in ("kernelsu-next", "sukisu-nova", "bakasu"):
+            with self.subTest(manager=manager):
+                proc_240 = _run_marble(
+                    "validate-inputs",
+                    env=self._base(MANAGER=manager, ENABLE_SUSFS="true", SUSFS_VERSION="v2.4.0"),
+                )
+                self.assertEqual(proc_240.returncode, 0, msg=proc_240.stderr + proc_240.stdout)
+
+                proc_220 = _run_marble(
+                    "validate-inputs",
+                    env=self._base(MANAGER=manager, ENABLE_SUSFS="true", SUSFS_VERSION="v2.2.0"),
+                )
+                self.assertEqual(proc_220.returncode, 0, msg=proc_220.stderr + proc_220.stdout)
+                self.assertIn("::warning::", proc_220.stderr + proc_220.stdout)
+
+    def test_rejects_invalid_lto_and_deny_full_lto(self) -> None:
+        proc_invalid = _run_marble("validate-inputs", env=self._base(LTO="bogus"))
+        self.assertNotEqual(proc_invalid.returncode, 0)
+
+        proc_denied = _run_marble(
+            "validate-inputs",
+            env=self._base(LTO="full", MARBLE_DENY_FULL_LTO="true"),
+        )
+        self.assertNotEqual(proc_denied.returncode, 0)
+
+
+class TestMatrix(unittest.TestCase):
+    def test_all_sources_all_managers_susfs_routing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_ALL="true",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    BUILD_SUKISU_NOVA="true",
+                    BUILD_BAKASU="true",
+                    ENABLE_SUSFS="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertIn("::warning::", proc.stderr)
+            self.assertIn("none", proc.stderr)
+            self.assertIn("kernelsu", proc.stderr)
+
+            items = json.loads(proc.stdout)["include"]
+            self.assertEqual(len(items), 40)
+            for item in items:
+                if item["manager"] in ("none", "kernelsu"):
+                    self.assertEqual(item["enable_susfs"], "false", msg=item)
+                else:
+                    self.assertEqual(item["enable_susfs"], "true", msg=item)
+
+    def test_seed_and_fanout_with_none_across_two_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            env = _clean_env(
+                BUILD_SOURCE_MELT="true",
+                BUILD_SOURCE_LINEAGEOS_BRANCH="lineage-23.2",
+                BUILD_NONE="true",
+                BUILD_KERNELSU_NEXT="true",
+                BUILD_BAKASU="true",
+                GITHUB_OUTPUT=str(gh_out),
+            )
+            proc = _run_marble("matrix", env=env)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+            outputs = _parse_plain_kv(gh_out)
+            self.assertEqual(outputs["has_fanout"], "true")
+            seed_items = json.loads(outputs["seed_matrix"])["include"]
+            fanout_items = json.loads(outputs["fanout_matrix"])["include"]
+
+            self.assertEqual(len(seed_items), 2)
+            self.assertTrue(all(item["manager"] == "none" for item in seed_items))
+            self.assertTrue(all(item["cache_mode"] == "seed" for item in seed_items))
+
+            self.assertEqual(len(fanout_items), 4)
+            self.assertTrue(all(item["cache_mode"] == "restore-only" for item in fanout_items))
+
+            seed_stdout = _run_marble("matrix", "--print-seed", env=_clean_env(
+                BUILD_SOURCE_MELT="true",
+                BUILD_SOURCE_LINEAGEOS_BRANCH="lineage-23.2",
+                BUILD_NONE="true",
+                BUILD_KERNELSU_NEXT="true",
+                BUILD_BAKASU="true",
+            ))
+            self.assertEqual(seed_stdout.returncode, 0, msg=seed_stdout.stderr)
+            self.assertEqual(json.loads(seed_stdout.stdout)["include"], seed_items)
+
+            fanout_stdout = _run_marble("matrix", "--print-fanout", env=_clean_env(
+                BUILD_SOURCE_MELT="true",
+                BUILD_SOURCE_LINEAGEOS_BRANCH="lineage-23.2",
+                BUILD_NONE="true",
+                BUILD_KERNELSU_NEXT="true",
+                BUILD_BAKASU="true",
+            ))
+            self.assertEqual(fanout_stdout.returncode, 0, msg=fanout_stdout.stderr)
+            self.assertEqual(json.loads(fanout_stdout.stdout)["include"], fanout_items)
+
+    def test_seed_and_fanout_without_none_single_source(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_NONE="false",
+                    BUILD_KERNELSU_NEXT="true",
+                    BUILD_BAKASU="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            outputs = _parse_plain_kv(gh_out)
+            self.assertEqual(outputs["has_fanout"], "true")
+
+            seed_items = json.loads(outputs["seed_matrix"])["include"]
+            fanout_items = json.loads(outputs["fanout_matrix"])["include"]
+            self.assertEqual(len(seed_items), 1)
+            self.assertEqual(seed_items[0]["manager"], "kernelsu-next")
+            self.assertEqual(seed_items[0]["cache_mode"], "seed")
+            self.assertEqual(len(fanout_items), 1)
+            self.assertEqual(fanout_items[0]["manager"], "bakasu")
+            self.assertEqual(fanout_items[0]["cache_mode"], "restore-only")
+
+    def test_single_source_single_manager_no_fanout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            outputs = _parse_plain_kv(gh_out)
+            self.assertEqual(outputs["has_fanout"], "false")
+
+            seed_items = json.loads(outputs["seed_matrix"])["include"]
+            fanout_items = json.loads(outputs["fanout_matrix"])["include"]
+            self.assertEqual(len(seed_items), 1)
+            self.assertEqual(seed_items[0]["cache_mode"], "seed")
+            self.assertEqual(fanout_items, [])
+
+
+class TestParseManagerLog(unittest.TestCase):
+    def _run_case(self, tmp_path: Path, name: str, log_text: str, refs_initial: str = "") -> dict[str, str]:
+        case_dir = tmp_path / name
+        release_dir = case_dir / "release"
+        release_dir.mkdir(parents=True, exist_ok=True)
+        (release_dir / "build.log").write_text(log_text, encoding="utf-8")
+        refs_file = case_dir / "resolved-refs.env"
+        refs_file.write_text(refs_initial, encoding="utf-8")
+
+        proc = _run_marble(
+            "parse-manager-log",
+            env=_clean_env(
+                MANAGER="bakasu",
+                KERNEL_DIR=str(case_dir),
+                RELEASE_DIR="release",
+                RESOLVED_REFS_FILE=str(refs_file),
+            ),
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+        return _parse_env_file(refs_file)
+
+    def test_manager_none_is_silent_and_writes_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "none"
+            (case_dir / "release").mkdir(parents=True)
+            refs_file = case_dir / "resolved-refs.env"
+            proc = _run_marble(
+                "parse-manager-log",
+                env=_clean_env(
+                    MANAGER="none",
+                    KERNEL_DIR=str(case_dir),
+                    RELEASE_DIR="release",
+                    RESOLVED_REFS_FILE=str(refs_file),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0)
+            self.assertEqual(proc.stdout, "")
+            self.assertEqual(proc.stderr, "")
+            self.assertFalse(refs_file.exists())
+
+    def test_seeded_code_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            parsed = self._run_case(
+                Path(tmp),
+                "seeded_code_preserved",
+                "CC drivers/example.o\n",
+                refs_initial="source_commit=abc123\nmanager_build_version_code=33203\n",
+            )
+            self.assertEqual(parsed["source_commit"], "abc123")
+            self.assertEqual(parsed["manager_build_version_code"], "33203")
+
+    def test_quoting_safety(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            marker = tmp_path / "pwned"
+            tricky = f"v4.1.0 (test) $(touch {marker}) it's"
+            parsed = self._run_case(
+                tmp_path,
+                "quoting_safety",
+                f"-- BakaSU version name: {tricky}\n",
+            )
+            self.assertFalse(marker.exists())
+            self.assertEqual(parsed["manager_build_version_name"], tricky)
+
+    def test_sukisu_plain_ultra_and_resukisu(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            plain = self._run_case(
+                tmp_path,
+                "sukisu_plain",
+                "-- SukiSU version: 40820 [v4.1.4-deadbeef@HEAD]\n",
+            )
+            self.assertEqual(plain["manager_build_version_code"], "40820")
+            self.assertEqual(plain["manager_build_version_name"], "v4.1.4-deadbeef@HEAD")
+
+            ultra = self._run_case(
+                tmp_path,
+                "sukisu_ultra",
+                "-- SukiSU-Ultra version: 40813 [v4.1.3-b88403d2@HEAD]\n",
+            )
+            self.assertEqual(ultra["manager_build_version_code"], "40813")
+            self.assertEqual(ultra["manager_build_version_name"], "v4.1.3-b88403d2@HEAD")
+
+            resukisu = self._run_case(
+                tmp_path,
+                "resukisu",
+                "-- ReSukiSU version code: 34989\n"
+                "-- ReSukiSU version name: v4.1.0-d0f59d06@ReSukiSU\n"
+                "-- Supported Unofficial Manager: MKSU, RKSU, KOWSU, SukiSU-Ultra, ReSukiSU\n",
+            )
+            self.assertEqual(resukisu["manager_build_version_code"], "34989")
+            self.assertEqual(resukisu["manager_build_version_name"], "v4.1.0-d0f59d06@ReSukiSU")
+            self.assertEqual(resukisu["manager_supported_line"], "MKSU,RKSU,KOWSU,SukiSU-Ultra,ReSukiSU")
+
+    def test_sukisu_nova_and_bakasu(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            nova = self._run_case(
+                tmp_path,
+                "sukisu_nova",
+                "-- SukiSU-Nova version: 30201 [v3.0.0-4bec532d@builtin]\n",
+            )
+            self.assertEqual(nova["manager_build_version_code"], "30201")
+            self.assertEqual(nova["manager_build_version_name"], "v3.0.0-4bec532d@builtin")
+
+            bakasu = self._run_case(
+                tmp_path,
+                "bakasu",
+                "-- BakaSU version code: 35354\n"
+                "-- BakaSU version name: v1.0.0-177b0144@main\n"
+                "-- Supported Managers: KernelSU Official, KOWSU, BakaSU \n"
+                "-- Custom KernelSU Manager signature size: 0x377\n"
+                "-- Custom KernelSU Manager signature hash: "
+                "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64\n",
+            )
+            self.assertEqual(bakasu["manager_build_version_code"], "35354")
+            self.assertEqual(bakasu["manager_build_version_name"], "v1.0.0-177b0144@main")
+            ksun_plural = self._run_case(
+                tmp_path,
+                "ksun_plural_sigs",
+                "-- KernelSU-Next version: 33500\n"
+                "-- KernelSU-Next tag: v3.4.2\n"
+                "-- KernelSU-Next Manager signatures: "
+                "0x3e6:79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7,"
+                "0x338:f26471a28031130362bce7eebffb9a0b8afc3095f163ce0c75a309f03b644a1f\n",
+            )
+            self.assertEqual(ksun_plural["manager_build_version_code"], "33500")
+            self.assertEqual(ksun_plural["manager_build_tag"], "v3.4.2")
+            self.assertEqual(ksun_plural["manager_signature_size"], "0x3e6")
+            self.assertEqual(
+                ksun_plural["manager_signature_hash"],
+                "79e590113c4c4c0c222978e413a5faa801666957b1212a328e46c00c69821bf7",
+            )
+            self.assertEqual(bakasu["manager_supported_line"], "KernelSU Official,KOWSU,BakaSU")
+            self.assertEqual(bakasu["manager_signature_size"], "0x377")
+            self.assertEqual(
+                bakasu["manager_signature_hash"],
+                "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64",
+            )
+
+
+class TestPackageNameAndBanner(unittest.TestCase):
+    def test_locked_format_with_kver_from_makefile(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            kernel_dir = tmp_path / "kernel"
+            kernel_dir.mkdir()
+            (kernel_dir / "Makefile").write_text(
+                "VERSION = 5\nPATCHLEVEL = 10\nSUBLEVEL = 269\nEXTRAVERSION =\n",
+                encoding="utf-8",
+            )
+            refs_file = tmp_path / "resolved-refs.env"
+            refs_file.write_text(
+                "manager_build_version_name='v3.2.0@KernelSU-Next'\n"
+                "manager_build_version_code=33203\n"
+                "susfs_reported_version=v2.2.0\n",
+                encoding="utf-8",
+            )
+            env = _clean_env(
+                KERNEL_SOURCE="lineageos-23.2",
+                ROM_FAMILY="los",
+                KERNEL_DIR=str(kernel_dir),
+                KERNEL_SOURCE_ENV_FILE=str(tmp_path / "missing-ks.env"),
+                RESOLVED_REFS_FILE=str(refs_file),
+                MANAGER="kernelsu-next",
+                ENABLE_SUSFS="true",
+                GITHUB_RUN_NUMBER="9",
+            )
+            proc = _run_marble("package-name", env=env)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(
+                proc.stdout.strip(),
+                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip",
+            )
+
+    def test_explicit_package_family_beats_stale_env_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            release_dir = tmp_path / "release"
+            release_dir.mkdir()
+            stale_env = release_dir / "kernel-source.env"
+            stale_env.write_text(
+                "KERNEL_SOURCE=melt\nROM_FAMILY=hyperos\nPACKAGE_FAMILY=MELT\n",
+                encoding="utf-8",
+            )
+            env = _clean_env(
+                KERNEL_SOURCE="lineageos-23.2",
+                ROM_FAMILY="los",
+                PACKAGE_FAMILY="LOS",
+                KERNEL_VERSION="5.10.269",
+                KERNEL_SOURCE_ENV_FILE=str(stale_env),
+                RESOLVED_REFS_FILE=str(tmp_path / "missing.env"),
+                MANAGER="none",
+                ENABLE_SUSFS="false",
+                GITHUB_RUN_NUMBER="12",
+            )
+            proc = _run_marble("package-name", env=env)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(
+                proc.stdout.strip(),
+                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_noroot_r12.zip",
+            )
+
+    def test_banner_includes_kernel_version_without_ascii_art(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            refs_file = tmp_path / "resolved-refs.env"
+            refs_file.write_text(
+                "manager_build_version_name=v3.2.0\n"
+                "manager_build_version_code=33203\n"
+                "susfs_reported_version=v2.2.0\n",
+                encoding="utf-8",
+            )
+            env = _clean_env(
+                KERNEL_SOURCE="lineageos-23.2",
+                ROM_FAMILY="los",
+                KERNEL_VERSION="5.10.269",
+                LTO="thin",
+                KERNEL_SOURCE_ENV_FILE=str(tmp_path / "missing-ks.env"),
+                RESOLVED_REFS_FILE=str(refs_file),
+                MANAGER="kernelsu-next",
+                ENABLE_SUSFS="true",
+                GITHUB_RUN_NUMBER="9",
+            )
+            proc = _run_marble("banner", env=env)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertIn("Marble Kernel", proc.stdout)
+            self.assertIn("Family   : LOS", proc.stdout)
+            self.assertIn("Source   : lineageos-23.2", proc.stdout)
+            self.assertIn("Kernel   : 5.10.269", proc.stdout)
+            self.assertIn("SUSFS    : v2.2.0", proc.stdout)
+            self.assertIn("LTO      : thin", proc.stdout)
+            self.assertNotIn("██", proc.stdout)
+
+
+class TestAuditZip(unittest.TestCase):
+    def test_valid_zip_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "valid"
+            release_dir = _build_zip_fixture(case_dir)
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+            expected_sha = hashlib.sha256(
+                (release_dir / "AK3_marble_MELT_melt_noroot_r1.zip").read_bytes()
+            ).hexdigest()
+            audit = _parse_plain_kv(release_dir / "zip-audit.txt")
+            self.assertEqual(audit["zip_sha256"], expected_sha)
+            self.assertEqual(audit["image_match"], "true")
+            for key in ("zip_path", "zip_size", "zip_entries", "image_file_type"):
+                self.assertIn(key, audit)
+
+    def test_corrupt_zip_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "corrupt"
+            release_dir = _build_zip_fixture(case_dir)
+            (release_dir / "AK3_marble_MELT_melt_noroot_r1.zip").write_bytes(b"not a valid zip")
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_bad_zip_sha256_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "badsha"
+            release_dir = _build_zip_fixture(case_dir)
+            (release_dir / "zip-name.env").write_text(
+                f"zip_name=AK3_marble_MELT_melt_noroot_r1.zip\nzip_sha256={'0' * 64}\n",
+                encoding="utf-8",
+            )
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_mismatched_image_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "mismatch"
+            _build_zip_fixture(case_dir, tamper_zip_image=True)
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_missing_required_entry_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "missing"
+            _build_zip_fixture(case_dir, omit_entry="tools/magiskboot")
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertNotEqual(proc.returncode, 0)
+
+    def test_readme_entry_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "readme"
+            _build_zip_fixture(case_dir, include_readme=True)
+            proc = _run_marble("audit-zip", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertNotEqual(proc.returncode, 0)
+
+
+class TestWriteBuildInfo(unittest.TestCase):
+    def test_writes_existing_and_extended_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "kernel"
+            release_dir = case_dir / "release"
+            release_dir.mkdir(parents=True)
+            (release_dir / "build-info.txt").write_text(
+                "\n".join([
+                    "kernel_source=lineageos-23.2",
+                    "kernel_source_display=LineageOS (23.2)",
+                    "kernel_source_author=LineageOS",
+                    "rom_family=los",
+                    "rom_support=LineageOS and LOS-based custom ROMs only",
+                    "supported_rom_label=LineageOS",
+                    "defconfig_mode=gki_fragments",
+                    "defconfig=",
+                    "base_defconfig=gki_defconfig",
+                    "config_fragments=vendor/waipio_GKI.config vendor/xiaomi_GKI.config vendor/marble_GKI.config",
+                    "source_repo=LineageOS/android_kernel_xiaomi_sm8450",
+                    "source_ref=lineage-23.2",
+                    "source_commit=490755fcc6ccddb2fe73e66d3d76af0eda226372",
+                    "workflow_run=https://github.com/mohdakil2426/marble-kernel-builder/actions/runs/77",
+                    "runner_image_os=ubuntu24",
+                    "runner_image_version=20261229.1.0",
+                    "android_clang_version=LLVM 22.1.8",
+                    "android_clang_commit=",
+                    "toolchain=llvm-22.1.8",
+                    "toolchain_digest=8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0",
+                    "lto=thin",
+                    "package_family=LOS",
+                    "quality_channel=experimental",
+                    "quality_label=los-experimental",
+                    "build_scope=image-only",
+                    "ccache_key=marble-builder-ccache-v5-test",
+                    "ccache_hit=true",
+                    "thinlto_cache_key=marble-builder-thinlto-v2-test",
+                    "thinlto_cache_hit=false",
+                    "thinlto_cache_files=128",
+                    "thinlto_cache_bytes=52428800",
+                    "runner_nproc=4",
+                    "runner_mem_total_gib=15.6",
+                    "runner_swap_gib=16.0",
+                    "disk_available_before_build_gib=84",
+                    "jobs_used=4",
+                    "peak_rss_mb=4096",
+                    "anykernel3_commit=dca9dc370838d919d56c1f59ec78b27a14a72c68",
+                    "manager=bakasu",
+                    "manager_repo=Baka-SU/BakaSU",
+                    "manager_ref=main",
+                    "manager_commit=177b01443840436b982276ec35bf2876cfec2713",
+                    "manager_tag=v1.0.0",
+                    "manager_version_code=35354",
+                    "manager_version_method=wild-rev-list",
+                    "manager_setup_path=kernel/setup.sh",
+                    "manager_build_version_code=35354",
+                    "manager_build_version_name=v1.0.0-177b0144@main",
+                    "manager_build_tag=v1.0.0",
+                    "manager_signature_size=0x377",
+                    "manager_signature_hash=d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64",
+                    "manager_supported_line=KernelSU Official,KOWSU,BakaSU",
+                    "enable_susfs=true",
+                    "susfs_version=v2.2.0",
+                    "susfs_kernel_branch=gki-android12-5.10",
+                    "susfs_ref=4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
+                    "susfs_commit=4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
+                    "susfs_reported_version=v2.2.0",
+                    "susfs_url="
+                    "https://gitlab.com/simonpunk/susfs4ksu/-/commit/4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            (release_dir / "zip-name.env").write_text(
+                "zip_name=AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-code35354_susfs-v2.2.0_r77.zip\n"
+                "zip_sha256=abc123\n",
+                encoding="utf-8",
+            )
+
+            proc = _run_marble("write-build-info", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+            data = json.loads((release_dir / "build-info.json").read_text(encoding="utf-8"))
+
+            # Existing keys
+            self.assertEqual(data["source"]["repo"], "LineageOS/android_kernel_xiaomi_sm8450")
+            self.assertEqual(data["source"]["ref"], "lineage-23.2")
+            self.assertEqual(data["source"]["commit"], "490755fcc6ccddb2fe73e66d3d76af0eda226372")
+            self.assertEqual(data["workflow"]["runner_image_os"], "ubuntu24")
+            self.assertEqual(data["workflow"]["runner_image_version"], "20261229.1.0")
+            self.assertEqual(data["compiler"]["android_clang_version"], "LLVM 22.1.8")
+            self.assertEqual(data["compiler"]["android_clang_commit"], "")
+            self.assertEqual(data["cache"]["ccache_key"], "marble-builder-ccache-v5-test")
+            self.assertEqual(data["cache"]["ccache_hit"], "true")
+            self.assertEqual(data["cache"]["thinlto_cache_key"], "marble-builder-thinlto-v2-test")
+            self.assertEqual(data["cache"]["thinlto_cache_hit"], "false")
+            self.assertEqual(data["build"]["lto"], "thin")
+            self.assertEqual(data["build"]["toolchain"], "llvm-22.1.8")
+            self.assertEqual(data["build"]["package_family"], "LOS")
+            self.assertEqual(data["build"]["quality_channel"], "experimental")
+            self.assertEqual(data["build"]["quality_label"], "los-experimental")
+            self.assertEqual(data["build"]["scope"], "image-only")
+            self.assertEqual(data["manager"]["name"], "bakasu")
+            self.assertEqual(data["manager"]["repo"], "Baka-SU/BakaSU")
+            self.assertEqual(data["manager"]["build"]["version_code"], "35354")
+            self.assertEqual(data["manager"]["build"]["version_name"], "v1.0.0-177b0144@main")
+            self.assertEqual(
+                data["manager"]["build"]["supported"],
+                ["KernelSU Official", "KOWSU", "BakaSU"],
+            )
+            self.assertIs(data["susfs"]["enabled"], True)
+            self.assertEqual(data["susfs"]["reported_version"], "v2.2.0")
+            self.assertEqual(data["artifact"]["zip_sha256"], "abc123")
+
+            # Extended Phase 3 keys
+            self.assertEqual(data["source"]["preset"], "lineageos-23.2")
+            self.assertEqual(data["source"]["display"], "LineageOS (23.2)")
+            self.assertEqual(data["source"]["author"], "LineageOS")
+            self.assertEqual(data["source"]["rom_family"], "los")
+            self.assertEqual(data["source"]["rom_support"], "LineageOS and LOS-based custom ROMs only")
+            self.assertEqual(data["source"]["supported_rom_label"], "LineageOS")
+            self.assertEqual(data["source"]["defconfig_mode"], "gki_fragments")
+            self.assertEqual(data["source"]["defconfig"], "")
+            self.assertEqual(data["source"]["base_defconfig"], "gki_defconfig")
+            self.assertEqual(
+                data["source"]["config_fragments"],
+                ["vendor/waipio_GKI.config", "vendor/xiaomi_GKI.config", "vendor/marble_GKI.config"],
+            )
+            self.assertEqual(
+                data["compiler"]["toolchain_digest"],
+                "8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0",
+            )
+            self.assertEqual(data["runner"]["nproc"], "4")
+            self.assertEqual(data["runner"]["mem_total_gib"], "15.6")
+            self.assertEqual(data["runner"]["swap_gib"], "16.0")
+            self.assertEqual(data["runner"]["disk_available_before_build_gib"], "84")
+            self.assertEqual(data["runner"]["jobs_used"], "4")
+            self.assertEqual(data["runner"]["peak_rss_mb"], "4096")
+            self.assertEqual(data["cache"]["thinlto_cache_files"], "128")
+            self.assertEqual(data["cache"]["thinlto_cache_bytes"], "52428800")
+            self.assertEqual(data["artifact"]["anykernel3_commit"], "dca9dc370838d919d56c1f59ec78b27a14a72c68")
+            self.assertEqual(data["manager"]["version_method"], "wild-rev-list")
+
+
+class TestMatrixSummary(unittest.TestCase):
+    def test_multi_source_summary_preserves_both_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts_dir = Path(tmp) / "artifacts"
+            summary_path = Path(tmp) / "matrix-summary.md"
+
+            _make_summary_artifact(
+                artifacts_dir / "marble-flash-melt-kernelsu-next-susfs-image-only-r9",
+                kernel_source="melt",
+                kernel_source_display="Melt",
+                kernel_source_author="Melt",
+                rom_support="Official Xiaomi stock HyperOS only",
+                package_family="MELT",
+                source_repo="mohdakil2426/android_kernel_xiaomi_marble",
+                source_ref="melt-rebase",
+                source_commit="fb35f6d7056c12ea62094aee45ea10bf903dec37",
+                toolchain="android-r416183b",
+                compiler_version="clang-r416183b",
+                compiler_commit="6e3223f76384455acde43affde3df0ea9df66c0d",
+                defconfig_mode="single",
+                defconfig="marble_defconfig",
+                base_defconfig="",
+                manager="kernelsu-next",
+                manager_repo="pershoot/KernelSU-Next",
+                manager_ref="dev-susfs",
+                manager_commit="5a8a604a9078c2fbfb50e2b0cba87b3a6f4da1c2",
+                build_code="33201",
+                build_name="v3.2.0",
+                zip_name="AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip",
+            )
+            _make_summary_artifact(
+                artifacts_dir / "marble-flash-lineageos-23.2-bakasu-susfs-image-only-r9",
+                kernel_source="lineageos-23.2",
+                kernel_source_display="LineageOS (23.2)",
+                kernel_source_author="LineageOS",
+                rom_support="LineageOS and LOS-based custom ROMs only",
+                package_family="LOS",
+                source_repo="LineageOS/android_kernel_xiaomi_sm8450",
+                source_ref="lineage-23.2",
+                source_commit="490755fcc6ccddb2fe73e66d3d76af0eda226372",
+                toolchain="llvm-22.1.8",
+                compiler_version="LLVM 22.1.8",
+                compiler_commit="",
+                defconfig_mode="gki_fragments",
+                defconfig="",
+                base_defconfig="gki_defconfig",
+                manager="bakasu",
+                manager_repo="Baka-SU/BakaSU",
+                manager_ref="main",
+                manager_commit="177b01443840436b982276ec35bf2876cfec2713",
+                build_code="35354",
+                build_name="v1.0.0-177b0144@main",
+                zip_name="AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-177b0144-code35354_susfs-v2.2.0_r9.zip",
+            )
+
+            proc = _run_marble(
+                "matrix-summary",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(artifacts_dir),
+                    MATRIX_SUMMARY=str(summary_path),
+                    BUILD_SCOPE="image-only",
+                    SOURCE_RUN_NUMBER="9",
+                    GITHUB_RUN_NUMBER="9",
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            text = summary_path.read_text(encoding="utf-8")
+
+            for expected in (
+                "Melt",
+                "LineageOS (23.2)",
+                "Official Xiaomi stock HyperOS only",
+                "LineageOS and LOS-based custom ROMs only",
+                "mohdakil2426/android_kernel_xiaomi_marble",
+                "LineageOS/android_kernel_xiaomi_sm8450",
+                "fb35f6d7",
+                "490755fc",
+                "android-r416183b",
+                "llvm-22.1.8",
+                "AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip",
+                "AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-177b0144-code35354_susfs-v2.2.0_r9.zip",
+            ):
+                self.assertIn(expected, text, msg=f"Missing {expected!r} in multi-source matrix-summary.md")
+
+
+class TestCheckDocs(unittest.TestCase):
+    def test_check_docs_passes(self) -> None:
+        proc = _run_marble("check-docs")
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

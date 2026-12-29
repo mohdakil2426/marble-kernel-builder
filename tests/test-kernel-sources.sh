@@ -22,6 +22,8 @@ out="$(
   cd "${tmp_dir}"
   mkdir -p config scripts release
   cp "${repo_root}/config/kernel-sources.json" config/
+  cp "${repo_root}/scripts/marble.py" scripts/
+  cp -R "${repo_root}/scripts/marble_lib" scripts/
   cp "${repo_root}/scripts/resolve-kernel-source.sh" scripts/
   KERNEL_SOURCE=melt SOURCE_REF='' PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh
   cat release/kernel-source.env
@@ -70,11 +72,38 @@ out="$(
 )"
 assert_contains "${out}" "SOURCE_REF=lineage-23.1"
 
-# Unknown preset must fail
-if KERNEL_SOURCE=not-a-real-preset SOURCE_REF='' PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh >/dev/null 2>&1; then
+# Unknown preset must fail (run in tmp_dir so repo release/ is untouched)
+if (
+  cd "${tmp_dir}"
+  rm -rf release
+  mkdir -p release
+  KERNEL_SOURCE=not-a-real-preset SOURCE_REF='' PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh
+) >/dev/null 2>&1; then
   echo "FAIL: unknown kernel_source should be rejected" >&2
   exit 1
 fi
+
+# Explicit PACKAGE_FAMILY must override stale release/kernel-source.env
+pkg_tmp="${tmp_dir}/pkg-override"
+mkdir -p "${pkg_tmp}/config" "${pkg_tmp}/scripts" "${pkg_tmp}/release"
+cp "${repo_root}/config/marble.env" "${repo_root}/config/kernel-sources.json" "${repo_root}/config/managers.json" "${pkg_tmp}/config/"
+cp "${repo_root}/scripts/marble.py" "${repo_root}/scripts/package-anykernel.sh" "${pkg_tmp}/scripts/"
+cp -R "${repo_root}/scripts/marble_lib" "${pkg_tmp}/scripts/"
+printf 'PACKAGE_FAMILY=LOS\nKERNEL_SOURCE=lineageos-23.2\nROM_FAMILY=los\n' > "${pkg_tmp}/release/kernel-source.env"
+override_melt="$(
+  cd "${pkg_tmp}"
+  env PACKAGE_NAME_ONLY=true GITHUB_RUN_NUMBER=9 PACKAGE_FAMILY=MELT KERNEL_SOURCE=melt MANAGER=none ENABLE_SUSFS=false \
+    bash scripts/package-anykernel.sh
+)"
+assert_contains "${override_melt}" "AK3_marble_MELT_melt_noroot_r9.zip"
+
+printf 'PACKAGE_FAMILY=MELT\nKERNEL_SOURCE=melt\nROM_FAMILY=hyperos\n' > "${pkg_tmp}/release/kernel-source.env"
+override_los="$(
+  cd "${pkg_tmp}"
+  env PACKAGE_NAME_ONLY=true GITHUB_RUN_NUMBER=9 PACKAGE_FAMILY=LOS KERNEL_SOURCE=lineageos-23.2 MANAGER=none ENABLE_SUSFS=false \
+    bash scripts/package-anykernel.sh
+)"
+assert_contains "${override_los}" "AK3_marble_LOS_lineageos-23.2_noroot_r9.zip"
 
 # Package naming uses author/ROM labels
 assert_name() {
@@ -106,10 +135,10 @@ assert_name \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo-16_kver-5.10.260_resukisu-v4.1.0-code34990_r9.zip' \
+  'AK3_marble_LOS_aosp-pablo-16_kver-5.10.260_bakasu-v1.0.0-code35354_r9.zip' \
   KERNEL_SOURCE=aosp-pablo-16 ROM_FAMILY=los KERNEL_VERSION=5.10.260 \
-  MANAGER=resukisu ENABLE_SUSFS=false \
-  manager_build_version_name=v4.1.0 manager_build_version_code=34990
+  MANAGER=bakasu ENABLE_SUSFS=false \
+  manager_build_version_name=v1.0.0 manager_build_version_code=35354
 
 assert_name \
   'AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_noroot_r9.zip' \

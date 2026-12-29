@@ -2,7 +2,7 @@
 
 **Audience:** maintainers, contributors, and agents working on CI, packaging, or policy.  
 **Scope:** how `marble-kernel-builder` designs and runs builds — not how to flash a phone (see [README](../README.md)).  
-**Aligned with:** branch `feature/los-kernel-source-presets` @ tip including naming, toolchain=auto, CI-only Cache section, Wild-style manager version (`338cb9d`+).
+**Aligned with:** branch `feature/kernel-sources-refresh` (Phase 0–3: `scripts/marble.py` single source of truth, seed-and-fan-out caching, isolated `attest`, slim `kernel.org` LLVM 22.1.8, multi-source grouped summaries).
 
 ---
 
@@ -74,7 +74,7 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
 | **Data over hardcoding** | Managers → `config/managers.json`; kernel presets → `config/kernel-sources.json`; SUSFS pins → `config/susfs-refs.json`; pins/toolchains → `config/marble.env`. |
 | **Policy before cost** | Invalid manager/SUSFS/LTO combos fail in validation, not after 20 minutes of compile. |
 | **Matrix as single entrypoint** | One user-facing workflow for one or many managers — no parallel “single build” dispatch. |
-| **Scripts over mega-YAML** | Logic lives in testable `scripts/*.sh`; workflows orchestrate. Contrasts WildKernels-style heavy `.github/actions` + Python matrices. |
+| **Scripts over mega-YAML** | Core logic lives in 100% stdlib `scripts/marble.py` with thin `scripts/*.sh` wrappers; workflows orchestrate. Contrasts WildKernels-style heavy `.github/actions` + Python matrices. |
 | **Free-runner realism** | Thin LTO + swap + job caps + multi-level caches so GitHub-hosted runners (~7 GiB RAM) can finish LOS/LLVM builds. |
 | **Small artifacts** | Flash ZIP + checksum + metadata + summary + audit; no multi-hundred-MB debug bundles. |
 | **Provenance first** | Exact commits, toolchain digests, LTO mode, cache hits recorded in `build-info.*`. |
@@ -121,10 +121,12 @@ Default CI scope is **`image-only`** (kernel `Image` → AnyKernel ZIP).
 Control flow (who calls what)
 ─────────────────────────────
 build-matrix.yml
-  ├─ setup          → generate-build-matrix.sh + policy tests
-  ├─ build[*]       → build-core.yml (workflow_call)
-  │                    └─ scripts/* (resolve → validate → patch → build → package)
-  ├─ aggregate      → generate-matrix-summary.sh
+  ├─ setup          → marble.py matrix + policy tests (seed/fanout JSON)
+  ├─ seed[*]        → build-core.yml (1 per source, cache_mode=seed)
+  ├─ fanout[*]      → build-core.yml (remaining managers, cache_mode=restore-only)
+  │                    ├─ build job (contents: read only)
+  │                    └─ attest job (isolated OIDC artifact attestation)
+  ├─ aggregate      → marble.py matrix-summary (grouped by source/commit/toolchain/LTO/SUSFS)
   └─ release?       → prepare-promoted-release.sh + gh release create
 
 Data flow (what moves)
@@ -144,20 +146,27 @@ config/*.json + marble.env
 marble-kernel-builder/
 ├── .github/
 │   ├── workflows/
-│   │   ├── build-matrix.yml    # ONLY user-facing build entrypoint
-│   │   ├── build-core.yml      # Reusable implementation (workflow_call)
-│   │   └── preflight.yml       # Cheap full static gate (no kernel compile)
+│   │   ├── build-matrix.yml       # ONLY user-facing build entrypoint
+│   │   ├── build-core.yml         # Reusable implementation (build + isolated attest)
+│   │   ├── build-env-images.yml   # Optional weekly/manual GHCR builder image workflow
+│   │   └── preflight.yml          # Static gate (shellcheck, actionlint, bash + Python tests)
 │   └── dependabot.yml
+├── docker/
+│   └── Dockerfile.marble-env   # Optional GHCR builder image definition
 ├── config/
 │   ├── marble.env              # Device, pins, toolchain URLs/SHAs
-│   ├── managers.json           # Official manager allowlist + refs
+│   ├── managers.json           # Official manager allowlist + refs + zip_token
 │   ├── kernel-sources.json     # Author-named kernel presets
 │   └── susfs-refs.json         # SUSFS version → commit map
-├── scripts/                    # Primary logic (bash + light Python)
+├── scripts/                    # Core stdlib CLI (marble.py + marble_lib/) + thin bash wrappers
+│   ├── marble.py               # Thin CLI entrypoint shim
+│   ├── marble_lib/             # Modular stdlib modules (common, matrix, metadata, packaging, build_summary, matrix_summary, cli)
 │   ├── resolve-kernel-source.sh
+│   ├── resolve-toolchain.sh
 │   ├── validate-inputs.sh
 │   ├── generate-build-matrix.sh
 │   ├── resolve-refs.sh
+│   ├── apply-kernel-source-patches.sh
 │   ├── patch-manager.sh
 │   ├── apply-susfs.sh
 │   ├── build-kernel.sh
@@ -171,7 +180,8 @@ marble-kernel-builder/
 │   ├── read-manager-build-metadata.sh
 │   └── lib/summary-common.sh
 ├── ak3/                        # AnyKernel3 overlay only (not full template)
-├── tests/                      # Policy + regression shell tests
+├── tests/                      # 18 bash suites (test-*.sh) + Python unit suite (test_marble.py)
+├── pyproject.toml              # ruff + pytest config (no runtime dependencies)
 ├── release/                    # Runtime env files (generated; e.g. kernel-source.env)
 └── docs/                       # Architecture, versions, matrices
 ```
@@ -183,7 +193,7 @@ Projects such as **WildKernels** put most automation in composite actions under 
 | Concern | Location | Benefit |
 |---------|----------|---------|
 | Orchestration | `.github/workflows/*.yml` | Thin, reviewable |
-| Behavior | `scripts/*.sh` | Runnable and unit-tested outside Actions |
+| Behavior | `scripts/marble.py` + thin `scripts/*.sh` | Runnable and unit-tested outside Actions |
 | Product data | `config/*.json` / `marble.env` | Single source of truth |
 | Regression | `tests/test-*.sh` | Fail fast in preflight / matrix setup |
 | Flash overlay | `ak3/` | Small, intentional delta over pinned AnyKernel3 |
@@ -204,7 +214,7 @@ Projects such as **WildKernels** put most automation in composite actions under 
 └────────────────────────────┬────────────────────────────┘
                              ▼
 ┌─────────────────────────────────────────────────────────┐
-│  Domain logic: scripts/*.sh                             │
+│  Domain logic: scripts/marble.py + thin scripts/*.sh    │
 └────────────────────────────┬────────────────────────────┘
                              ▼
 ┌─────────────────────────────────────────────────────────┐
@@ -223,46 +233,51 @@ Projects such as **WildKernels** put most automation in composite actions under 
 | **Build Marble Kernel** | `build-matrix.yml` | Manual `workflow_dispatch` | High (compiles) |
 | **Marble Builder Preflight** | `preflight.yml` | `push` main, PR, manual | Low (static only) |
 | **Reusable Marble Kernel Build** | `build-core.yml` | `workflow_call` only | High (implementation) |
+| **Build Env Images** | `build-env-images.yml` | Weekly + manual | Low/Medium (optional GHCR builder image; not yet mandatory in `build-core.yml`) |
 
 There is **no** separate single-build dispatch. One manager or many managers both go through the matrix workflow.
 
 ### 5.2 Job graph (`build-matrix.yml`)
 
 ```text
-                    ┌─────────────┐
-                    │   setup     │
-                    │ policy +    │
-                    │ matrix JSON │
-                    └──────┬──────┘
-                           │
-           ┌───────────────┼───────────────┐
-           ▼               ▼               ▼
-     ┌──────────┐   ┌──────────┐   ┌──────────┐
-     │ build    │   │ build    │   │ build    │  …  (matrix.include[])
-     │ core #1  │   │ core #2  │   │ core #N  │
-     └────┬─────┘   └────┬─────┘   └────┬─────┘
-          │              │              │
-          └──────────────┼──────────────┘
-                         ▼
-              ┌────────────────────┐
-              │ aggregate-summary  │  (if: always())
-              │ download flash-*   │
-              │ combined summary   │
-              └─────────┬──────────┘
-                        │
-                        ▼
-              ┌────────────────────┐
-              │ release (optional) │
-              │ only if draft=true │
-              │ AND both success   │
-              └────────────────────┘
+                    ┌──────────────────┐
+                    │      setup       │
+                    │ policy + matrix  │
+                    │ seed/fanout JSON │
+                    └────────┬─────────┘
+                             │
+             ┌───────────────┴───────────────┐
+             ▼                               ▼
+     ┌────────────────┐              ┌────────────────┐
+     │ seed · src #1  │              │ seed · src #2  │  (cache_mode=seed)
+     └───────┬────────┘              └───────┬────────┘
+             │                               │
+             └───────────────┬───────────────┘
+                             ▼  (if has_fanout=true)
+               ┌───────────────────────────┐
+               │ fanout[*] (restore-only)  │
+               │ remaining managers        │
+               └─────────────┬─────────────┘
+                             ▼
+               ┌───────────────────────────┐
+               │     aggregate-summary     │  (if: always())
+               │ download flash-*          │
+               │ multi-source summary      │
+               └─────────────┬─────────────┘
+                             ▼
+               ┌───────────────────────────┐
+               │    release (optional)     │
+               │ only if draft=true        │
+               │ AND both success          │
+               └───────────────────────────┘
 ```
 
 | Job | Runner | Role |
 |-----|--------|------|
-| `setup` | `ubuntu-24.04` | Fast policy subset + `generate-build-matrix.sh` → outputs `matrix` |
-| `build` | Reusable `build-core` | One job per matrix entry; `fail-fast: false` |
-| `aggregate-summary` | `ubuntu-24.04` | Downloads `marble-flash-*-r{run}`; writes combined summary; uploads summary artifact |
+| `setup` | `ubuntu-24.04` | Fast policy subset + `marble.py matrix` → outputs `matrix`, `seed_matrix`, `fanout_matrix`, `has_fanout` |
+| `seed` | Reusable `build-core` | One job per source (`none` if selected, else first manager) with `cache_mode=seed`; warms ccache + ThinLTO |
+| `fanout` | Reusable `build-core` | Remaining managers with `cache_mode=restore-only`; runs after `seed` when `has_fanout=true`; `fail-fast: false` |
+| `aggregate-summary` | `ubuntu-24.04` | Downloads `marble-flash-*-r{run}`; writes multi-source grouped summary; uploads summary artifact |
 | `release` | `ubuntu-24.04` | Conditional draft release; `contents: write` only here |
 
 **Concurrency group** (no cancel-in-progress):
@@ -282,15 +297,15 @@ Parallel matrix builds of different managers share the group key only when those
 | `build_source_aosp_pablo_branch` | choice | `none` | aosp-pablo branch: `none` · `16` · `17` · `both` |
 | `build_source_pa_gr_branch` | choice | `none` | pa-gr branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | boolean | false | Build all 8 source presets at once |
-| `ui_separator_manager_fake_button` | boolean | false | Visual separator only; ignored by generator |
 | `source_ref` | string | empty | Override preset branch/tag/commit |
-| `build_none` … `build_resukisu` | boolean | false | Select one or more root managers |
-| `ui_separator_config_fake_button` | boolean | false | Visual separator only; ignored by generator |
+| `build_none` … `build_bakasu` | boolean | false | Select one or more root managers (`build_sukisu_nova`, `build_bakasu`) |
 | `build_scope` | choice | `image-only` | `image-only` · `full` |
-| `toolchain` | choice | `android-r416183b` | Or `llvm-22.1.8` (required for LOS armv9) |
+| `toolchain` | choice | **`auto`** | `auto` (preset recommended) · `android-r416183b` · `llvm-22.1.8` |
 | `lto` | choice | `thin` | `none` · `thin` · `full` |
 | `enable_ccache` | boolean | true | Object cache layer |
 | `create_draft_release` | boolean | false | ZIP-only draft on full success |
+
+Fake UI separator boolean inputs were removed in Phase 2 (`22/25` → `20/25` workflow inputs).
 
 Hardcoded on matrix → core for SUSFS kernel branch:
 
@@ -303,20 +318,22 @@ susfs_kernel_branch: gki-android12-5.10
 | Job | Permissions |
 |-----|-------------|
 | Default / setup / aggregate | `contents: read` (+ `actions: read` where artifacts are downloaded) |
-| Build (`build-core`) | `contents: read`, `id-token: write`, `attestations: write` |
+| Build (`build-core` → `build`) | `contents: read` only (step-scoped `GH_TOKEN` on `Resolve refs`) |
+| Attest (`build-core` → `attest`) | `contents: read`, `id-token: write`, `attestations: write` (isolated job) |
 | Release | `actions: read`, `contents: write` |
 
-Build jobs never get write access to the repo. Only the optional release job can create tags/releases.
+Build jobs never get write access to the repo or OIDC attestation tokens. Provenance attestation runs in an isolated `attest` job inside `build-core.yml`, and only the optional release job can create tags/releases.
 
 ### 5.5 Preflight (`preflight.yml`)
 
 Runs on push to `main`, pull requests, and manual dispatch:
 
-1. `bash -n` syntax on scripts/tests  
-2. `shellcheck` (with documented exclusions)  
-3. `actionlint`  
-4. Full `tests/test-*.sh` suite  
-5. `git diff --check` whitespace  
+1. `bash -n` syntax on scripts/tests
+2. `shellcheck v0.12.0` (SHA-256 pinned, with documented exclusions)
+3. `actionlint v1.7.12` (SHA-256 pinned)
+4. Full `tests/test-*.sh` bash suite + `tests/test_marble.py` Python unit suite
+5. `scripts/marble.py check-docs`
+6. `git diff --check` whitespace
 
 No kernel compile — intentionally cheap.
 
@@ -324,31 +341,35 @@ No kernel compile — intentionally cheap.
 
 ## 6. Matrix generation
 
-**UI:** static checkboxes in `build-matrix.yml` (GitHub requires a fixed input schema).  
-**Logic:** `scripts/generate-build-matrix.sh` + `config/managers.json`.
+**UI:** static checkboxes in `build-matrix.yml` (GitHub requires a fixed input schema).
+**Logic:** `scripts/marble.py matrix` (called directly or via `scripts/generate-build-matrix.sh`) + `config/managers.json` + `config/kernel-sources.json`.
 
 ### Inputs consumed
 
 ```text
+BUILD_SOURCE_ALL, BUILD_SOURCE_MELT, BUILD_SOURCE_LINEAGEOS_BRANCH,
+BUILD_SOURCE_EVOLUTION_X, BUILD_SOURCE_AOSP_PABLO_BRANCH, BUILD_SOURCE_PA_GR_BRANCH,
 BUILD_NONE, BUILD_KERNELSU, BUILD_KERNELSU_NEXT,
-BUILD_SUKISU_ULTRA, BUILD_RESUKISU, ENABLE_SUSFS
+BUILD_SUKISU_NOVA, BUILD_BAKASU, ENABLE_SUSFS
 ```
 
 ### Behavior
 
-1. Include only managers with checkbox `true`.
-2. If SUSFS is on and manager has no `susfs_ref` in `managers.json` → **error** before fan-out.
-3. Label becomes `manager` or `manager-susfs` when SUSFS applies.
-4. Empty selection → **error**.
+1. Include only selected sources and managers with checkbox `true`.
+2. If `ENABLE_SUSFS=true` and a manager lacks `susfs_ref` (`none`, `kernelsu`), emit `::warning::` on stderr and route that row to `enable_susfs: "false"` (direct `validate-inputs` still strictly rejects `none`/`kernelsu` + SUSFS).
+3. Label becomes `<source>-<manager>` or `<source>-<manager>-susfs` when SUSFS applies.
+4. **Seed-and-fan-out split:** per `kernel_source`, `none` (if selected) else the first selected manager gets `cache_mode: "seed"` in `seed_matrix`; remaining managers go into `fanout_matrix` with `cache_mode: "restore-only"`.
+5. Exports `matrix`, `seed_matrix`, `fanout_matrix`, and `has_fanout=true|false` to `GITHUB_OUTPUT` (supports `--print-seed` / `--print-fanout` flags).
+6. Empty source or manager selection → **error**.
 
 ### Row → `build-core` mapping
 
 | Shared across matrix | Per row |
 |----------------------|---------|
-| `kernel_source`, `source_ref` | `manager` |
-| `toolchain`, `lto`, `build_scope` | `enable_susfs` |
-| SUSFS version / kernel branch / custom ref | `artifact_label` |
-| `enable_ccache` | |
+| `source_ref` | `kernel_source` |
+| `toolchain`, `lto`, `build_scope` | `manager`, `enable_susfs` |
+| SUSFS version / kernel branch / custom ref | `label` (`artifact_label`) |
+| `enable_ccache` | `cache_mode` (`seed` \| `restore-only`) |
 
 Child builds set:
 
@@ -466,7 +487,7 @@ Each matrix entry runs **one** `build-core` job (`timeout-minutes: 120`, `ubuntu
 | Resolve preset | `resolve-kernel-source.sh` |
 | Validate | `validate-inputs.sh` (managers, SUSFS, LTO, source shape) |
 | Checkout kernel | Into `kernel-source/` (`fetch-depth: 1`) |
-| Disk cleanup | Aggressive when LTO ≠ none or free space &lt; 40 GiB (dotnet/android/ghc/boost/swift) |
+| Disk cleanup | Only when free space `&lt; 35 GiB` (live runners expose ~84–87 GiB free; purges dotnet/android/ghc/boost/swift) |
 | Swap | **16 GiB** `/swapfile` if `lto != none` (inline step with `dd` fallback; leaves `/dev/zram0` intact on AWS runners) |
 | apt deps | `ccache`, `clang`, `lld`, `bc`, `bison`, `flex`, `jq`, … |
 
@@ -475,7 +496,7 @@ Each matrix entry runs **one** `build-core` job (`timeout-minutes: 120`, `ubuntu
 | `toolchain` input | Fetch strategy | Integrity |
 |-------------------|----------------|-----------|
 | `android-r416183b` | Partial clone + sparse checkout of `clang-r416183b` from AOSP prebuilts | Commit must equal `6e3223f…` in `marble.env` |
-| `llvm-22.1.8` | Official GitHub release tarball | SHA-256 `df0e1ecf…` |
+| `llvm-22.1.8` | Slim `kernel.org` PGO tarball (`77.5 MiB`) | SHA-256 `8d5d1e52…` |
 
 Both restore from Actions cache when available, then **Select active toolchain** exports:
 
@@ -497,8 +518,8 @@ into `GITHUB_ENV` for later steps and `build-info`.
 
 | Script | Role |
 |--------|------|
-| `patch-manager.sh` | Download manager `kernel/setup.sh` at pinned commit; run against `kernel-source/` (no-op for `none`) |
-| `read-manager-version.sh` | Optional numeric version from manager Makefile |
+| `patch-manager.sh` | Download manager `kernel/setup.sh` at pinned commit; run against `kernel-source/` (no-op for `none`; bypasses `SukiSU-Nova` `main`'s diverged Forgejo `setup.sh` by cloning directly from GitHub, and verifies `HEAD` for all managers) |
+| `read-manager-version.sh` | Optional numeric version from manager Makefile / `kernel/Kbuild` (handles `BakaSU` `30000 + commits + 700`) |
 | `apply-susfs.sh` | Clone simonpunk SUSFS pin; apply GKI patch + rsync fs/include; require manager Kconfig `KSU_SUSFS` |
 
 Patches never land on the remote kernel or manager repos — only on the ephemeral runner tree.
@@ -508,11 +529,11 @@ Patches never land on the remote kernel or manager repos — only on the ephemer
 **`build-kernel.sh`:**
 
 1. Defconfig mode `single` or `gki_fragments`.  
-2. Force `CONFIG_KSU` / `CONFIG_KSU_SUSFS` when required.  
+2. Force `CONFIG_KSU` / `CONFIG_KSU_SUSFS` when required (for `BakaSU`, explicitly disables `KSU_TRACEPOINT_HOOK` / `KSU_MANUAL_HOOK` because `KSU_SUSFS` sits inside a mutually exclusive `choice` block on `main`).
 3. Apply **LTO** (`none` / `thin` / `full`) via `scripts/config`.  
 4. `olddefconfig`; assert final `.config` has required symbols.  
-5. LLVM free-runner: cap `JOBS` to **2** unless `JOBS_FORCE` set.  
-6. Thin LTO: `ld.lld` wrapper with `--thinlto-jobs=2` and `--thinlto-cache-dir`.  
+5. `JOBS` defaults to `$(nproc)` (all **4 vCPUs** on live `ubuntu-24.04` runners); optional `JOBS_CAP` env override.
+6. Thin LTO: `ld.lld` wrapper with `--thinlto-jobs=2` and `--thinlto-cache-dir`, passed on the `make` command line via `LD="${wrapper}"` so Linux 5.10 does not override it under `LLVM=1` (`HOSTLD` untouched).
 7. `make Image` (and `modules` + `dtbs` if `build_scope=full`).  
 8. Sanity: `Image` exists and size ≥ 5 000 000 bytes; copy to `release/`.
 
@@ -528,9 +549,9 @@ Then:
 
 ### Stage F — Publish
 
-1. `actions/attest` on `kernel-source/release/*.zip`.  
-2. Upload artifact `marble-flash-<label>-<scope>-r<run>` (zip, sha256, metadata, summary, audit, ccache stats).  
-3. Save ccache / ThinLTO on **miss** even if the job **failed** (`!cancelled()`); skip on cancel or exact hit.
+1. Upload artifact `marble-flash-<label>-<scope>-r<run>` (zip, sha256, metadata, summary, audit, ccache stats) from `build`.
+2. Isolated `attest` job runs `actions/attest` on the uploaded ZIP (`id-token: write`, `attestations: write` scoped away from `build`).
+3. Only `cache_mode=seed` jobs save ccache / ThinLTO on **miss** even if the job **failed** (`!cancelled()`); `restore-only` fanout jobs skip save to avoid races.
 
 ### Timeline
 
@@ -544,7 +565,7 @@ Timeline (single build-core job)
 45%  manager + SUSFS
 50–90% compile (dominant wall time)
 92%  package + audit
-95%  attest + upload
+95%  upload + isolated attest
 98%  cache save
 100% done
 ```
@@ -562,8 +583,8 @@ Enforced by **`validate-inputs.sh`** and tests. No arbitrary custom manager repo
 | `none` | Baseline no-root | **Blocked** |
 | `kernelsu` | `tiann/KernelSU@main` | **Blocked** (no official path) |
 | `kernelsu-next` | `KernelSU-Next/…@dev` | **`pershoot/KernelSU-Next@dev-susfs` only** |
-| `sukisu-ultra` | `@main` | `@builtin` |
-| `resukisu` | `@main` | `@main` (built-in support) |
+| `sukisu-nova` | `SukiSU-Nova/SukiSU-Nova@main` | `@builtin` *(formerly SukiSU Ultra; do not use `builtin-new`)* |
+| `bakasu` | `Baka-SU/BakaSU@main` | `@main` *(formerly ReSukiSU; built-in SUSFS & UI)* |
 
 ### 9.2 Manager apply path
 
@@ -575,15 +596,17 @@ patch-manager.sh
   → bash setup.sh {commit}   # inside kernel-source/
 ```
 
+For `SukiSU-Nova/SukiSU-Nova` on `main`, upstream `kernel/setup.sh` clones from a diverged Forgejo server (`git.nya.shirkneko.top:20003/shirkneko/SukiSU`) and swallows checkout failures; `scripts/patch-manager.sh` bypasses `setup.sh` for that ref by cloning directly from GitHub at the resolved commit. Across all managers, `patch-manager.sh` verifies that the resulting `HEAD` matches the resolved commit.
+
 ### 9.3 SUSFS
 
 | Concern | Detail |
 |---------|--------|
 | Kernel branch | Always `gki-android12-5.10` in matrix → core |
-| Pins | `config/susfs-refs.json`: `v2.2.0` → `4003ecf2…`, `v2.1.0` → `86114db0…` |
+| Pins | `config/susfs-refs.json`: `v2.4.0` → `6f9968f2…` (recommended), legacy `v2.2.0` → `4003ecf2…`, `v2.1.0` → `86114db0…`; `latest` tracks `gki-android12-5.10` HEAD (`22cb310d…` as of 2026-12-29) |
 | Upstream | `https://gitlab.com/simonpunk/susfs4ksu.git` |
 | Kernel apply | Patch `50_add_susfs_in_gki-android12-5.10.patch` + rsync `fs/` + `include/` |
-| Manager side | Require `config KSU_SUSFS` in manager Kconfig; **no** fragile generic double-patch for official paths |
+| Manager side | Require `config KSU_SUSFS` in manager Kconfig (no fragile generic double-patch for official paths). All three SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova@builtin`, `bakasu@main`) enable `KSU_SUSFS_PRIORITY_UID_FILTER` (`default y`), making `v2.2.0`/`v2.1.0` incompatible with latest upstream refs. |
 | Final config | Must have `CONFIG_KSU_SUSFS=y` when enabled |
 
 `custom` SUSFS version uses operator-supplied `susfs_ref` (and optional expected version checks).
@@ -615,8 +638,8 @@ defconfig / merge fragments
 | Control | When | Value |
 |---------|------|-------|
 | Swap | `lto != none` | 16 GiB |
-| `JOBS` | `toolchain=llvm-22.1.8` | Cap **2** |
-| ThinLTO jobs | `lto=thin` | **2** |
+| `JOBS` | all presets | `$(nproc)` (4 on live runners; optional `JOBS_CAP`) |
+| ThinLTO jobs | `lto=thin` | **2** (via make-line `LD=` wrapper) |
 | ThinLTO cache dir | `lto=thin` | `~/.cache/thinlto` |
 
 **Melt:** LTO follows the workflow input (default thin); never permanently forced off.  
@@ -633,7 +656,7 @@ Historical note: permanent “force LTO off” for Melt was intentionally **remo
 │ Toolchain cache    │     │ Object ccache      │
 │ clang-r416183b or  │     │ ~/.ccache          │
 │ LLVM 22.1.8 tree   │     │ 4G / 6G, content   │
-└────────────────────┘     │ check, v4 keys     │
+└────────────────────┘     │ check, v5 keys     │
                            └────────────────────┘
 ┌────────────────────┐
 │ ThinLTO cache      │  only when lto=thin
@@ -646,7 +669,7 @@ Historical note: permanent “force LTO off” for Melt was intentionally **remo
 | Toolchain | Cache path | Key sketch |
 |-----------|------------|------------|
 | Android clang | `android-clang` | `marble-builder-clang-v3-…-clang-r416183b-6e3223f` |
-| LLVM 22.1.8 | `llvm-22.1.8` | `marble-builder-llvm-v1-…-22.1.8-df0e1ecf` |
+| LLVM 22.1.8 | `llvm-22.1.8` | `marble-builder-llvm-v2-…-22.1.8-8d5d1e52` |
 
 ### 11.2 Ccache (object)
 
@@ -654,15 +677,15 @@ Historical note: permanent “force LTO off” for Melt was intentionally **remo
 |---------|--------|
 | Size | **4 GiB** (Android clang) · **6 GiB** (LLVM 22) |
 | Compiler check | `CCACHE_COMPILERCHECK=content` |
-| Compression | on (level 6 when supported) |
-| Key prefix | `marble-builder-ccache-v4-…` |
+| Compression | on (`compression_level=1` when supported) |
+| Key prefix | `marble-builder-ccache-v5-…` |
 
 **Exact key hierarchy** (most specific first for restore-keys fallback):
 
 ```text
 key =
-  marble-builder-ccache-v4-{os}-{arch}-{toolchain}-lto{mode}
-    -{kernel_source}
+  marble-builder-ccache-v5-{os}-{arch}-{toolchain}-lto{mode}
+    -{source_repo_slug}-{defconfig_hash}
     -{source_commit}
     -{manager}
     -{manager_commit}-{susfs_commit}-{build_scope}-{config_hash}
@@ -670,37 +693,36 @@ key =
 restore-keys (prefix match, broadest last):
   manager_prefix-
   source_prefix-
-  kernel_prefix-
+  repo_prefix-
   base-
 ```
 
-`config_hash` hashes: `build-kernel.sh`, `marble.env`, `managers.json`, `susfs-refs.json`, `kernel-sources.json`, `resolve-kernel-source.sh`.
+`defconfig_hash` hashes only the active preset's config fields (excluding `display`, `notes`, `rom_support`, `author`, `default_ref`, `repo`) plus its target `source_patches` directory. `manager_hash` hashes only the active manager entry (excluding `display`, `notes`, `status`). `config_hash` combines `scripts/build-kernel.sh`, `config/marble.env`, `scripts/resolve-kernel-source.sh`, `scripts/apply-kernel-source-patches.sh`, the active target `source_patches` files, `defconfig_hash`, and `manager_hash` — preventing unrelated preset/doc edits from busting cache keys.
 
 ### 11.3 ThinLTO cache
 
 ```text
-thinlto_key =
-  marble-builder-thinlto-v1-{os}-{arch}-{toolchain}-{kernel_id}-{source_commit}-lto{mode}
-
 thinlto_prefix (restore-keys) =
-  marble-builder-thinlto-v1-{os}-{arch}-{toolchain}-{kernel_id}-lto{mode}
+  marble-builder-thinlto-v2-{os}-{arch}-{toolchain}-{source_repo_slug}-{defconfig_hash}-lto{mode}
+
+thinlto_key =
+  {thinlto_prefix}-{source_commit}-{manager}-{manager_commit}-{susfs_commit}-{build_scope}
 ```
 
 Path restored/saved: `/home/runner/.cache/thinlto`.
 
 ### 11.4 Save policy
 
-GitHub Actions **exact keys are immutable**. Marble saves **object caches** (ccache / ThinLTO) when:
+GitHub Actions **exact keys are immutable**, and parallel matrix jobs racing on the same key can overwrite or miss each other. Marble uses **seed-and-fan-out**:
 
-```text
-always() && !cancelled() && cache-hit != 'true'
-```
-
-So a build that fails at ~90% compile still persists partial objects for the next run. Manual cancel does not save. Exact key already hit → skip save (immutable).
+- **`seed` jobs** (one per source) save object caches (ccache / ThinLTO) when:
+  `always() && !cancelled() && cache-hit != 'true'`.
+  Partial compiles that fail late still warm the next run; manual cancel or exact hit skips save.
+- **`restore-only` fanout jobs** restore the warmed caches and never save.
 
 **Product artifacts** (ZIP upload, attestation, draft release) remain **success-only**.
 
-Bump the **version prefix** (`v4`, `v1`, …) when key semantics change so stale buckets do not poison builds.
+Bump the **version prefix** (`v5`, `v2`, …) when key semantics change so stale buckets do not poison builds.
 
 ### 11.5 Comparison note
 
@@ -728,16 +750,16 @@ AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.
 |-------|--------|
 | `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos-23.2 / lineageos-24.0 / evolution-x / aosp-pablo-16 / aosp-pablo-17 / pa-gr-calcite / pa-gr-vauxite) |
 | `kver` | `kver-X.Y.Z` read dynamically from `${KERNEL_DIR}/Makefile` (`KERNEL_VERSION` env override; omitted if unavailable) |
-| `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu` · `resukisu` |
+| `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu-nova` · `bakasu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |
 
 Examples:
 
 ```text
-AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
 AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 ```
 
@@ -769,7 +791,7 @@ When `create_draft_release=true` **and** build + aggregate both succeed:
 2. `prepare-promoted-release.sh` verifies structure + checksums; writes `release-assets.txt`.  
 3. Regenerates matrix summary, then **strips the CI-only Cache section** → `matrix-summary-release.md`.  
 4. `gh release create` **draft** with **only clean ZIPs** (checksums not attached as release assets).  
-5. Tag: `marble-<source(s)>-r<run_number>` (derived from build artifacts).
+5. Tag: `marble-<source(s)>-r<run_number>` (shortened to `marble-all-r<run_number>` for all 8 presets, or `marble-multi-Nsrc-r<run_number>` for >2 sources).
 6. Title: `Marble Kernel · <Display> · rN`.  
 7. Notes: **`matrix-summary-release.md`** (no Cache / ccache-stats block).  
 8. Target: workflow SHA; fail if tag/release already exists.
@@ -785,6 +807,8 @@ No GitHub Environment deployment approval gate.
 | `matrix-summary-release.md` | Draft release notes only | **No** (stripped) |
 
 Kernel Source row links the preset id in parentheses to `https://github.com/<source_repo>`. Credits use dynamic author/repo (never hardcoded maintainers).
+
+For multi-source runs, `scripts/marble.py matrix-summary` groups artifacts by `(kernel_source, source_commit, toolchain, lto, susfs_commit)`. Single-group runs keep the single-source layout; multi-group runs add a `Source` column and emit every unique source's ROM support label, repo/ref/commit, toolchain, LTO, defconfig, and reproduce YAML without attributing everything to the first artifact.
 
 ---
 
@@ -803,16 +827,18 @@ Kernel Source row links the preset id in parentheses to `https://github.com/<sou
 ### Notable `build-info` fields
 
 ```text
-kernel_source, kernel_source_display, rom_family, rom_support, package_family,
-source_repo, source_ref, source_commit,
-manager_*, manager_version_code, manager_version_method, susfs_*,
-toolchain, toolchain_digest, lto, quality_label,
-ccache_key, ccache_hit, thinlto_cache_key, thinlto_cache_hit,
-workflow_run, runner_image_os / version, disk_available_before_build_gib
+source.{preset,display,author,repo,ref,commit,rom_family,rom_support,supported_rom_label,defconfig_mode,defconfig,base_defconfig,config_fragments[]}
+compiler.{android_clang_version,android_clang_commit,toolchain_digest}
+runner.{nproc,mem_total_gib,swap_gib,disk_available_before_build_gib,jobs_used,peak_rss_mb}
+cache.{ccache_key,ccache_hit,thinlto_cache_key,thinlto_cache_hit,thinlto_cache_files,thinlto_cache_bytes}
+build.{lto,toolchain,package_family,quality_channel,quality_label,scope}
+manager.{name,repo,ref,commit,tag,version_code,version_method,setup_path,build.*}
+artifact.{zip_name,zip_sha256,anykernel3_commit}
+workflow.{run,runner_image_os,runner_image_version}
 ```
 
 **Manager version (Wild-style):** after apply, `read-manager-version.sh` computes  
-`code = git rev-list --count + BASE` (KSUN family BASE 10200/30000; KernelSU 30000), injects `DKSU_VERSION`/`KSU_VERSION` when present, seeds `manager_build_version_code`. Fallback: Makefile literal.
+`code = git rev-list --count + BASE` (KSUN/SukiSU-Nova family BASE 10200/30000; KernelSU 30000; `BakaSU` formula moved to `kernel/Kbuild`: `30000 + commits + 700`), injects `DKSU_VERSION`/`KSU_VERSION` when present, seeds `manager_build_version_code`. Fallback: Makefile literal. `read-manager-build-metadata.sh` parses `-- SukiSU-Nova version: <num> [v<tag>-<sha8>@<branch>]` and `BakaSU` log lines (`-- BakaSU version code:`, `-- BakaSU version name:`, `-- Supported Managers: KernelSU Official, KOWSU, BakaSU `, `-- Custom KernelSU Manager signature size/hash:`, no `-- BakaSU tag:`).
 
 Shared summary helpers live in `scripts/lib/summary-common.sh`.
 
@@ -822,9 +848,11 @@ Shared summary helpers live in `scripts/lib/summary-common.sh`.
 
 | Gate | What runs |
 |------|-----------|
-| **preflight.yml** | Full `tests/test-*.sh`, shellcheck, actionlint, `bash -n`, whitespace |
+| **preflight.yml** | Full `tests/test-*.sh`, `tests/test_marble.py`, `marble.py check-docs`, `shellcheck v0.12.0`, `actionlint v1.7.12`, `bash -n`, whitespace |
 | **matrix setup** | Fast subset: workflow-policy, lto-policy, manager-policy, matrix-generator, susfs-presets |
 | **build-core** | Runtime `validate-inputs` + zip audit; full tests only if `run_policy_tests=true` |
+
+Python lint/test settings live in `pyproject.toml` (`ruff` targeting `py310`, `line-length = 120`, rules `E,F,I,UP,B`; `pytest` `testpaths = ["tests"]`). `tests/test_marble.py` uses pure stdlib `unittest` so it runs with zero external dependencies and under `pytest`.
 
 ### Test inventory (representative)
 
@@ -864,7 +892,7 @@ Policy tests run with related env vars **unset** so ambient CI env cannot fake p
 |---------|--------------|------|
 | Matrix setup fails tests | setup | Policy regression or broken workflow pin |
 | “No managers selected” | setup | Enable at least one `build_*` checkbox |
-| SUSFS + kernelsu / none rejected | validate | Use ksunext / sukisu / resukisu |
+| SUSFS + kernelsu / none rejected | validate | Use ksunext / sukisu-nova / bakasu |
 | armv9 / clang-12 errors | compile LOS | Use `toolchain=llvm-22.1.8` |
 | Exit 137 / OOM | link LTO | Prefer `lto=thin`, ensure swap path, avoid `full` on free runners |
 | Exit 143 runner shutdown | free tier load | Avoid many heavy parallel LOS jobs |
@@ -880,7 +908,8 @@ Policy tests run with related env vars **unset** so ambient CI env cannot fake p
 
 | Script | Phase | Responsibility |
 |--------|-------|----------------|
-| `resolve-kernel-source.sh` | Bootstrap | Map `KERNEL_SOURCE` → repo/ref/defconfig/ROM labels |
+| `marble.py` | Core CLI | Single-source-of-truth stdlib CLI: `resolve-source`, `resolve-toolchain`, `validate-inputs`, `matrix`, `parse-manager-log`, `package-name`, `banner`, `audit-zip`, `write-build-info`, `matrix-summary`, `check-docs` |
+| `resolve-kernel-source.sh` | Bootstrap | Wrapper delegating to `marble.py resolve-source` |
 | `validate-inputs.sh` | Bootstrap | Reject illegal manager/SUSFS/LTO/source combos |
 | `generate-build-matrix.sh` | Matrix setup | Checkboxes → JSON strategy matrix |
 | `resolve-refs.sh` | Identity | Pin manager + SUSFS to exact commits |
@@ -936,12 +965,12 @@ Policy tests run with related env vars **unset** so ambient CI env cannot fake p
 | Dimension | Marble | WildKernels-style (typical) |
 |-----------|--------|-----------------------------|
 | Device scope | Poco F5 / marble only | Multi-device matrices |
-| Logic home | `scripts/*.sh` + `config/*` | Heavy `.github/actions` composites |
+| Logic home | `scripts/marble.py` + thin `scripts/*.sh` + `config/*` | Heavy `.github/actions` composites |
 | Matrix language | Bash generator + static checkboxes | Often Python / large JSON configs |
 | Kernel sources | Named presets (Melt + LOS family) | Per-device manifests |
-| Caching | Toolchain + ccache v4 + ThinLTO | Mega multi-bucket caches |
+| Caching | Toolchain + ccache v5 + ThinLTO v2 (seed/fanout) | Mega multi-bucket caches |
 | Complexity | Smaller, auditable | Higher scale, higher complexity |
-| Free runners | First-class (swap, JOBS=2, thin) | Often assume larger runners |
+| Free runners | First-class (swap, `JOBS=$(nproc)`, thin) | Often assume larger runners |
 | Extensibility | Add JSON + tests + dropdown | Add device config + action wiring |
 
 Marble intentionally optimizes for **correctness, allowlists, and free-runner builds** rather than mega-scale multi-device fan-out.

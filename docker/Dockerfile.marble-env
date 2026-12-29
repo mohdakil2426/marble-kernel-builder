@@ -1,0 +1,54 @@
+FROM ubuntu:24.04
+
+ARG TOOLCHAIN=android-r416183b
+ENV DEBIAN_FRONTEND=noninteractive
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bc bison build-essential ccache cpio curl flex git jq kmod libelf-dev \
+    libncurses-dev libssl-dev libxml2 file python3 python-is-python3 \
+    rsync time unzip zip zstd ca-certificates \
+  && rm -rf /var/lib/apt/lists/*
+
+RUN case "${TOOLCHAIN}" in \
+      llvm-22.1.8) \
+        url="https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-22.1.8-x86_64.tar.xz"; \
+        sha256="8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0"; \
+        archive="/tmp/llvm-22.1.8-x86_64.tar.xz"; \
+        curl --fail --location --retry 3 --retry-delay 10 --output "${archive}" "${url}"; \
+        echo "${sha256}  ${archive}" | sha256sum -c -; \
+        rm -rf /opt/marble-toolchain; \
+        mkdir -p /opt/marble-toolchain; \
+        tar -xJf "${archive}" -C /opt/marble-toolchain --strip-components=1; \
+        rm -f "${archive}"; \
+        ;; \
+      android-r416183b) \
+        repo="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86"; \
+        ref="master-kernel-build-2021"; \
+        expected_commit="6e3223f76384455acde43affde3df0ea9df66c0d"; \
+        version="clang-r416183b"; \
+        tmp_repo="/tmp/android-clang-repo"; \
+        git clone --filter=blob:none --no-checkout --depth=1 --branch "${ref}" "${repo}" "${tmp_repo}"; \
+        actual_commit="$(git -C "${tmp_repo}" rev-parse HEAD)"; \
+        if [[ "${actual_commit}" != "${expected_commit}" ]]; then \
+          echo "Android Clang ref moved: expected ${expected_commit}, got ${actual_commit}" >&2; \
+          exit 1; \
+        fi; \
+        git -C "${tmp_repo}" sparse-checkout set "${version}"; \
+        git -C "${tmp_repo}" checkout -q --detach "${actual_commit}"; \
+        rm -rf /opt/marble-toolchain; \
+        mv "${tmp_repo}/${version}" /opt/marble-toolchain; \
+        rm -rf "${tmp_repo}"; \
+        ;; \
+      *) \
+        echo "Unsupported TOOLCHAIN: ${TOOLCHAIN}" >&2; \
+        exit 1; \
+        ;; \
+    esac
+
+ENV PATH="/opt/marble-toolchain/bin:${PATH}"
+
+RUN clang --version && ld.lld --version
+
+WORKDIR /workspace

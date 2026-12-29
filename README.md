@@ -6,7 +6,7 @@
 
 <p>
   <em>Pick a kernel source. Pick your root manager. Press run.</em><br/>
-  <sub>Five upstream trees &middot; seven source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
+  <sub>Five upstream trees &middot; eight source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
 </p>
 
 <p>
@@ -16,14 +16,14 @@
 <p>
   <a href="https://github.com/mohdakil2426/marble-kernel-builder/actions"><img src="https://img.shields.io/badge/GitHub_Actions-CI_builder-2088FF?style=for-the-badge&logo=githubactions&logoColor=white" alt="CI" /></a>
   <a href="https://github.com/mohdakil2426/marble-kernel-builder"><img src="https://img.shields.io/badge/device-Poco_F5_·_RN12_Turbo-EF5350?style=for-the-badge&logo=xiaomi&logoColor=white" alt="Device" /></a>
-  <a href="https://gitlab.com/simonpunk/susfs4ksu"><img src="https://img.shields.io/badge/SUSFS-v2.2.0-FF6D00?style=for-the-badge&logo=gitlab&logoColor=white" alt="SUSFS" /></a>
+  <a href="https://gitlab.com/simonpunk/susfs4ksu"><img src="https://img.shields.io/badge/SUSFS-v2.4.0-FF6D00?style=for-the-badge&logo=gitlab&logoColor=white" alt="SUSFS" /></a>
 </p>
 
 <p>
   <img src="https://img.shields.io/badge/KernelSU-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="KernelSU" />
   <img src="https://img.shields.io/badge/KernelSU--Next-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="KernelSU-Next" />
-  <img src="https://img.shields.io/badge/SukiSU_Ultra-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="SukiSU Ultra" />
-  <img src="https://img.shields.io/badge/ReSukiSU-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="ReSukiSU" />
+  <img src="https://img.shields.io/badge/SukiSU--Nova-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="SukiSU-Nova" />
+  <img src="https://img.shields.io/badge/BakaSU-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="BakaSU" />
   <img src="https://img.shields.io/badge/LTO-thin_·_full_·_none-8E24AA?style=flat-square" alt="LTO" />
 </p>
 
@@ -77,8 +77,8 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 | | Capability |
 |:---:|---|
 | 🧬 | **8 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo (16 / 17), pa-gr (calcite / vauxite) |
-| 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU Ultra, ReSukiSU, or clean no-root |
-| 🛡️ | **Optional SUSFS** — pinned `v2.2.0` / `v2.1.0` presets, or a custom ref |
+| 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU-Nova, BakaSU, or clean no-root |
+| 🛡️ | **Optional SUSFS** — pinned `v2.4.0` (recommended) / legacy `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
 | 📦 | **AnyKernel3 ZIPs** — codename verification + automatic boot backup before flashing |
 | 🚀 | **Parallel matrix builds** — build every manager at once, one combined summary |
@@ -114,7 +114,7 @@ Run it. When the job is green, download the artifact and flash the `.zip`.
 
 ## 🧬 Kernel sources
 
-Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (LineageOS and pa-gr via their branch dropdowns); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
+Presets are named after the project that maintains the tree. Select them with the `src.` checkboxes (LineageOS, aosp-pablo, and pa-gr via their branch dropdowns); defined in [`config/kernel-sources.json`](config/kernel-sources.json).
 
 | Preset | Upstream tree | Default ref | Defconfig | ROM family |
 |---|---|---|---|---|
@@ -200,13 +200,15 @@ Only **official upstream** manager repositories are allowlisted at CI time. Rand
 | `none` | ✅ | — | Baseline no-root validation build |
 | `kernelsu` | ✅ | ❌ | [`tiann/KernelSU@main`](https://github.com/tiann/KernelSU) |
 | `kernelsu-next` | ✅ | ✅ | official [`@dev`](https://github.com/KernelSU-Next/KernelSU-Next) → SUSFS switches to [`pershoot@dev-susfs`](https://github.com/pershoot/KernelSU-Next) |
-| `sukisu-ultra` | ✅ | ✅ | [`@main`](https://github.com/SukiSU-Ultra/SukiSU-Ultra) → SUSFS switches to official `@builtin` |
-| `resukisu` | ✅ | ✅ | [`@main`](https://github.com/ReSukiSU/ReSukiSU) — manager-side SUSFS is built in |
+| `sukisu-nova` | ✅ | ✅ | [`@main`](https://github.com/SukiSU-Nova/SukiSU-Nova) → SUSFS switches to official `@builtin` *(formerly SukiSU Ultra; do not use `builtin-new`)* |
+| `bakasu` | ✅ | ✅ | [`@main`](https://github.com/Baka-SU/BakaSU) — manager-side SUSFS & UI are built in *(formerly ReSukiSU)* |
 
 > [!NOTE]
 > **The one sanctioned exception** is `pershoot/KernelSU-Next@dev-susfs` — a CI-proven fork of official `dev` — used *only* for KernelSU-Next + SUSFS, because the official KernelSU-Next SUSFS path is not Marble-compatible. Official **KernelSU + SUSFS stays rejected** until a compatible integration exists.
+>
+> **Rebrands & upstream notes:** `SukiSU-Ultra/SukiSU-Ultra` 301-redirects to `SukiSU-Nova/SukiSU-Nova` (APK `com.sukisu.nova`; upstream `main/kernel/setup.sh` clones from a diverged Forgejo server and swallows checkout errors, so `scripts/patch-manager.sh` clones directly from GitHub and verifies `HEAD` for all managers). `ReSukiSU/ReSukiSU` 301-redirects to `Baka-SU/BakaSU` (APK stays `com.resukisu.resukisu` for upgrade continuity; `KSU_SUSFS` lives in a mutually exclusive `choice` block on `main` and version computation moved to `kernel/Kbuild`).
 
-**For SUSFS builds, use `kernelsu-next`, `sukisu-ultra`, or `resukisu`.** SUSFS with `none` or `kernelsu` is blocked at validation.
+**For SUSFS builds, use `kernelsu-next`, `sukisu-nova`, or `bakasu`.** SUSFS with `none` or `kernelsu` is blocked at validation.
 
 <details>
 <summary><b>SUSFS pins &amp; userspace module</b></summary>
@@ -217,12 +219,13 @@ Kernel branch `gki-android12-5.10`, from [`simonpunk/susfs4ksu`](https://gitlab.
 
 | Preset | Target | Description |
 |---|---|---|
-| `latest` *(default)* | `gki-android12-5.10` branch HEAD | Dynamically tracks newest upstream commits and version from `susfs.h` |
-| `v2.2.0` | `4003ecf2d01c6d13fa8edf6c4f2607365738dc3d` | Pinned stable commit (Marble CI-proven) |
-| `v2.1.0` | `86114db0c49f20fa7857b8b559f3ab87cbc2d00d` | Legacy pinned commit (WildKernels GKI r4 pin) |
+| `latest` *(default)* | `gki-android12-5.10` branch HEAD | Dynamically tracks newest upstream commits and version from `susfs.h` (`22cb310d506c77c81df6901724abf9fb28302690`, `v2.4.0` as of 2026-12-29) |
+| `v2.4.0` | `6f9968f20f0afa11a21f40ed159262c3b3881c73` | Recommended pinned stable commit (verified from `Baka-SU/BakaSU` `v1.0.0` release notes & `susfs.h`) |
+| `v2.2.0` | `4003ecf2d01c6d13fa8edf6c4f2607365738dc3d` | Legacy pinned commit (emits warnings / incompatible with latest upstream refs) |
+| `v2.1.0` | `86114db0c49f20fa7857b8b559f3ab87cbc2d00d` | Legacy pinned commit (WildKernels GKI r4 pin; incompatible with latest upstream refs) |
 | `custom` | User `susfs_ref` input | Custom branch, tag, or commit SHA |
 
-The kernel side is only half of SUSFS — after flashing, also install the matching **[userspace module](https://github.com/sidex15/susfs4ksu-module/releases)** and configure your hiding rules. The final config is verified to contain `CONFIG_KSU=y` and `CONFIG_KSU_SUSFS=y`.
+All three SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova@builtin`, `bakasu@main`) enable `KSU_SUSFS_PRIORITY_UID_FILTER` (`default y`), so use `latest` or `v2.4.0` with current upstream refs. The kernel side is only half of SUSFS — after flashing `kernelsu-next` or `sukisu-nova`, also install the matching **[userspace module](https://github.com/sidex15/susfs4ksu-module/releases)** and configure your hiding rules. **`BakaSU` ships a built-in SUSFS UI + `ksud`** and does not require `sidex15/susfs4ksu-module`. The final config is verified to contain `CONFIG_KSU=y` and `CONFIG_KSU_SUSFS=y`.
 
 </details>
 
@@ -230,27 +233,28 @@ The kernel side is only half of SUSFS — after flashing, also install the match
 
 ## ⚙️ How a build runs
 
-Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating a 2D matrix across your selected kernel sources and root managers, calling reusable **`build-core.yml`** for each combination in parallel.
+Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating a 2D matrix across your selected kernel sources and root managers via [`scripts/marble.py`](scripts/marble.py), then calling reusable **`build-core.yml`** using a **seed-and-fan-out** schedule (one `seed` job per source warms ccache + ThinLTO; remaining managers run `restore-only`).
 
 ```mermaid
 flowchart TD
-    A["▶️ Build Marble Kernel<br/><sub>build-matrix.yml</sub>"] --> B["🧪 setup<br/><sub>policy tests + matrix generation</sub>"]
-    B --> C1["🔧 build · manager A"]
-    B --> C2["🔧 build · manager B"]
-    B --> C3["🔧 build · manager …"]
-    C1 & C2 & C3 --> D["📋 aggregate-summary<br/><sub>one combined report</sub>"]
+    A["▶️ Build Marble Kernel<br/><sub>build-matrix.yml</sub>"] --> B["🧪 setup<br/><sub>policy tests + seed/fanout matrix</sub>"]
+    B --> S["🌱 seed · 1 per source<br/><sub>warms ccache + ThinLTO</sub>"]
+    S --> C1["🔧 fanout · manager B<br/><sub>restore-only</sub>"]
+    S --> C2["🔧 fanout · manager …<br/><sub>restore-only</sub>"]
+    S & C1 & C2 --> D["📋 aggregate-summary<br/><sub>multi-source grouped report</sub>"]
     D --> E{"create_draft_release?"}
-    E -->|yes| F["🚀 ZIP-only draft release<br/><sub>marble-&lt;source(s)&gt;-rN</sub>"]
+    E -->|yes| F["🚀 ZIP-only draft release<br/><sub>marble-&lt;source(s)|all|multi-Nsrc&gt;-rN</sub>"]
     E -->|no| G["📦 artifacts only"]
 
     style A fill:#2088FF,stroke:#1a6fd4,color:#fff
     style B fill:#8E24AA,stroke:#6a1b7a,color:#fff
+    style S fill:#F57C00,stroke:#e65100,color:#fff
     style D fill:#00897B,stroke:#00695c,color:#fff
     style F fill:#43A047,stroke:#2e7d32,color:#fff
     style G fill:#546E7A,stroke:#37474f,color:#fff
 ```
 
-Inside each build job, `build-core.yml` runs a fixed pipeline:
+Inside each build job, `build-core.yml` runs a fixed pipeline with provenance attestation isolated to its own job (`build` stays `contents: read` only):
 
 ```mermaid
 flowchart LR
@@ -264,9 +268,12 @@ flowchart LR
         C1["manager"] --> C2["SUSFS"]
     end
     subgraph S4["④ Produce"]
-        D1["compile"] --> D2["AnyKernel3<br/>ZIP"] --> D3["audit +<br/>attest"]
+        D1["compile"] --> D2["AnyKernel3<br/>ZIP"] --> D3["audit"]
     end
-    S1 --> S2 --> S3 --> S4
+    subgraph S5["⑤ Attest"]
+        E1["isolated<br/>attest job"]
+    end
+    S1 --> S2 --> S3 --> S4 --> S5
 ```
 
 > [!IMPORTANT]
@@ -285,16 +292,14 @@ flowchart LR
 | `build_source_aosp_pablo_branch` | `none` | src. aosp-pablo · branch: `none` · `16` · `17` · `both` |
 | `build_source_pa_gr_branch` | `none` | src. pa-gr · branch: `none` · `calcite` · `vauxite` · `both` |
 | `build_source_all` | `false` | src. ALL · 8 presets |
-| `ui_separator_manager_fake_button` | `false` | Visual separator only — ignored by the build |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
-| `build_kernelsu` | `false` | KernelSU (no SUSFS) |
+| `build_kernelsu` | `false` | KernelSU (auto no-SUSFS routing in matrix runs) |
 | `build_kernelsu_next` | `false` | KernelSU-Next |
-| `build_sukisu_ultra` | `false` | SukiSU Ultra |
-| `build_resukisu` | `false` | ReSukiSU |
-| `ui_separator_config_fake_button` | `false` | Visual separator only — ignored by the build |
-| `enable_susfs` | `false` | Applies to KSU-Next, SukiSU Ultra, ReSukiSU |
-| `susfs_version` | `latest` | `latest` · `v2.2.0` · `v2.1.0` · `custom` |
+| `build_sukisu_nova` | `false` | SukiSU-Nova (formerly SukiSU Ultra) |
+| `build_bakasu` | `false` | BakaSU (formerly ReSukiSU) |
+| `enable_susfs` | `false` | Applies to KSU-Next, SukiSU-Nova, BakaSU |
+| `susfs_version` | `latest` | `latest` · `v2.4.0` · `v2.2.0` · `v2.1.0` · `custom` |
 | `susfs_ref` | *(empty)* | Branch/tag/commit — only with `custom` |
 | `toolchain` | **`auto`** | `auto` picks the preset's recommendation · or force `android-r416183b` / `llvm-22.1.8` |
 | `lto` | `thin` | `none` · `thin` · `full` |
@@ -302,7 +307,7 @@ flowchart LR
 | `enable_ccache` | `true` | Object cache + ThinLTO cache when `lto=thin` |
 | `create_draft_release` | `false` | ZIP-only draft release after a fully green run |
 
-Ticking several `build_*` boxes fans out one parallel job per manager with `fail-fast: false`, so one failure does not cancel the rest.
+Ticking several `build_*` boxes runs one `seed` job per source first (to warm ccache + ThinLTO), then fans out the remaining managers in `restore-only` mode with `fail-fast: false`. Dummy UI separator inputs were removed (`22/25` → `20/25` workflow inputs). In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them).
 
 </details>
 
@@ -316,16 +321,17 @@ Ticking several `build_*` boxes fans out one parallel job per manager with `fail
 | Toolchain | Used by | Pinning |
 |---|---|---|
 | `android-r416183b` | Melt / HyperOS | Sparse checkout at commit `6e3223f7…`, verified before use |
-| `llvm-22.1.8` | **required** for all LOS-family presets (armv9) | Official release tarball + SHA-256 `df0e1ecf…` |
+| `llvm-22.1.8` | **required** for all LOS-family presets (armv9) | Slim `kernel.org` PGO tarball (`77.5 MiB`) + SHA-256 `8d5d1e52…` |
 
-GitHub's free runners have ~7 GiB RAM and ~4 cores, so the pipeline hardens itself when LTO is on:
+Live GitHub `ubuntu-24.04` runners expose ~4 vCPUs and ~15 GiB RAM (smaller runners may have ~7 GiB RAM), so the pipeline tunes itself cleanly:
 
 | Guard | Behavior |
 |---|---|
-| Swap | **16 GiB** added whenever `lto != none` |
-| LLVM 22 parallelism | `JOBS` capped to **2** (override with `JOBS_FORCE=1` on your own runner) |
-| ThinLTO | `--thinlto-jobs=2`, cache at `~/.cache/thinlto` |
-| Disk | Hosted SDKs (dotnet, android, ghc, boost, swift) purged before compiling |
+| Swap | **16 GiB** `/swapfile` added whenever `lto != none` |
+| Parallelism | `JOBS=$(nproc)` (4 on live runners); optional `JOBS_CAP` env override |
+| ThinLTO | `--thinlto-jobs=2`, cache at `~/.cache/thinlto` via make-line `LD=` wrapper |
+| Seed-and-fan-out | One `seed` job per source warms ccache + ThinLTO; sibling managers restore read-only |
+| Disk | Hosted SDKs purged only when free space `< 35 GiB` |
 
 | Mode | When |
 |---|---|
@@ -343,7 +349,7 @@ Each build job uploads `marble-flash-<label>-<scope>-r<run>` (30-day retention, 
 
 ```text
 marble-flash-ksunext-susfs-image-only-r121/
-├─ AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
+├─ AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
 ├─ …zip.sha256                 # checksum
 ├─ build-info.txt              # every resolved commit + workflow metadata
 ├─ build-info.json             # same, machine-readable
@@ -366,10 +372,10 @@ AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.
 ```
 
 ```text
-AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r121.zip
-AK3_marble_LOS_evolution-x_kver-5.10.269_sukisu-v4.1.3-code40813_susfs-v2.2.0_r122.zip
-AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_resukisu-v4.1.0-code34990_r123.zip
+AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_evolution-x_kver-5.10.269_sukisu-nova-v3.0.0_susfs-v2.4.0_r122.zip
+AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_bakasu-v1.0.0_r123.zip
 AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 ```
 
@@ -381,7 +387,7 @@ AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 
 <br/>
 
-Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>`.
+Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>` (shortened to `marble-all-r<run>` for all 8 presets or `marble-multi-Nsrc-r<run>` for >2 sources).
 
 - Assets are **flashable ZIPs only** — checksums and metadata stay in Actions artifacts.
 - Checksums are re-verified by `prepare-promoted-release.sh` before anything is attached.
@@ -401,7 +407,7 @@ Each step proves one new variable. Verify before moving on.
 |:---:|---|---|
 | **1** | `melt` · `build_none` · `lto=thin` · `image-only` | Toolchain, packaging, your flash process |
 | **2** | `melt` · one manager · SUSFS **off** | Manager integration |
-| **3** | `melt` · `kernelsu-next` / `sukisu-ultra` / `resukisu` · SUSFS **on** | The boot-proven root path |
+| **3** | `melt` · `kernelsu-next` / `sukisu-nova` / `bakasu` · SUSFS **on** | The boot-proven root path |
 | **4** | LOS preset · `toolchain=auto` · `build_none` first | The armv9 / GKI-fragment path |
 | **5** | Multi-manager matrix · optional draft release | Fan-out and release plumbing |
 
@@ -416,7 +422,7 @@ Each step proves one new variable. Verify before moving on.
 <tr><td align="center"><h3>2</h3></td><td>Flash to the <b>active slot</b> with <a href="https://github.com/fatalcoder524/KernelFlasher/releases">Kernel Flasher</a>.</td></tr>
 <tr><td align="center"><h3>3</h3></td><td>AnyKernel3 verifies the codename (<code>marble</code>/<code>marblein</code>) and <b>auto-backs up your current boot</b> to <code>/sdcard/marble-kernel-backup/</code>.</td></tr>
 <tr><td align="center"><h3>4</h3></td><td>Reboot, then install the matching manager app.</td></tr>
-<tr><td align="center"><h3>5</h3></td><td>SUSFS build? Also install the <a href="https://github.com/sidex15/susfs4ksu-module/releases">SUSFS userspace module</a> and set your hiding rules.</td></tr>
+<tr><td align="center"><h3>5</h3></td><td>SUSFS build? For <code>kernelsu-next</code> / <code>sukisu-nova</code>, also install the <a href="https://github.com/sidex15/susfs4ksu-module/releases">SUSFS userspace module</a> and set your hiding rules (<b>BakaSU</b> has built-in SUSFS UI + <code>ksud</code>).</td></tr>
 </table>
 
 > [!CAUTION]
@@ -431,14 +437,15 @@ Every moving input is pinned and recorded. Full table: [`docs/versions.md`](docs
 | Component | Pin |
 |---|---|
 | **Android Clang** | `clang-r416183b` @ `6e3223f76384455acde43affde3df0ea9df66c0d` |
-| **LLVM** | `22.1.8`, SHA-256 `df0e1ecf16caf3489a272a5eea4eec9b0d82878f6477fa309504f918a0006384` |
+| **LLVM** | `22.1.8` (`kernel.org` slim PGO, 77.5 MiB), SHA-256 `8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0` |
 | **AnyKernel3** | `dca9dc370838d919d56c1f59ec78b27a14a72c68` |
-| **SUSFS `v2.2.0`** | `4003ecf2d01c6d13fa8edf6c4f2607365738dc3d` |
-| **SUSFS `v2.1.0`** | `86114db0c49f20fa7857b8b559f3ab87cbc2d00d` |
+| **SUSFS `v2.4.0`** | `6f9968f20f0afa11a21f40ed159262c3b3881c73` *(recommended; `latest` HEAD `22cb310d506c77c81df6901724abf9fb28302690`)* |
+| **SUSFS `v2.2.0`** | `4003ecf2d01c6d13fa8edf6c4f2607365738dc3d` *(legacy)* |
+| **SUSFS `v2.1.0`** | `86114db0c49f20fa7857b8b559f3ab87cbc2d00d` *(legacy)* |
 | **KernelSU** | `tiann/KernelSU@main` |
 | **KernelSU-Next** | official `@dev` · SUSFS `pershoot@dev-susfs` |
-| **SukiSU Ultra** | `@main` · SUSFS `@builtin` |
-| **ReSukiSU** | `ReSukiSU@main` |
+| **SukiSU-Nova** | `SukiSU-Nova/SukiSU-Nova@main` · SUSFS `@builtin` *(formerly SukiSU Ultra)* |
+| **BakaSU** | `Baka-SU/BakaSU@main` *(formerly ReSukiSU)* |
 
 Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**, or immediately after upstream breaks CI.
 
@@ -452,13 +459,12 @@ Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**
 | **Actions** | Every third-party action pinned to an immutable commit SHA · Dependabot weekly |
 | **Toolchains** | Clang verified against its pinned commit before checkout; LLVM SHA-256 checked before extraction |
 | **Provenance** | OIDC-backed [artifact attestations](https://github.com/mohdakil2426/marble-kernel-builder/attestations) on every final ZIP |
-| **Permissions** | Build jobs are `contents: read`; only the optional release job gets `contents: write` |
+| **Permissions** | Build jobs are `contents: read` (step-scoped `GH_TOKEN` on `Resolve refs`); `attest` runs in an isolated job; only the optional release job gets `contents: write` |
 | **Policy** | Manager/SUSFS/LTO allowlists enforced by tests that run **before** the matrix fans out |
-| **Object caches** | ccache + ThinLTO save on **failure as well as success**, so a run that OOMs at 90% still warms the next one |
+| **Object caches** | Seed-and-fan-out saves ccache + ThinLTO on **seed jobs** (failure as well as success); fanout jobs run `restore-only` to avoid cache save races |
 | **Concurrency** | Groups keyed on source + toolchain + LTO + SUSFS + scope, so unrelated builds never cancel each other |
-| **Weekly smoke** | `weekly-melt-smoke.yml` builds Melt/no-root every Monday 06:00 UTC to catch upstream drift |
 
-**Device boot proof:** KernelSU-Next / SukiSU Ultra / ReSukiSU + SUSFS `v2.2.0` on **Melt / HyperOS**, 2026-06-22. LOS-family manager builds are verified at compile-and-package level in CI, and have not been re-boot-tested on device.
+**Device boot proof:** KernelSU-Next / SukiSU Ultra (now SukiSU-Nova) / ReSukiSU (now BakaSU) + SUSFS `v2.2.0` on **Melt / HyperOS**, 2026-06-22 (prior to the late-2026 upstream rebrands and SUSFS `v2.4.0` bump). LOS-family manager builds are verified at compile-and-package level in CI, and have not been re-boot-tested on device.
 
 </details>
 
@@ -470,19 +476,21 @@ Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**
 marble-kernel-builder/
 ├── .github/workflows/
 │   ├── build-matrix.yml       # ▶ the only entrypoint you run
-│   ├── build-core.yml         # reusable per-manager pipeline
-│   ├── preflight.yml          # shellcheck · actionlint · policy tests
-│   └── weekly-melt-smoke.yml  # scheduled upstream-drift canary
-├── scripts/                   # ← the real logic lives here, in testable bash
+│   ├── build-core.yml         # reusable per-manager pipeline + isolated attest
+│   ├── build-env-images.yml   # optional weekly/manual GHCR builder image
+│   └── preflight.yml          # shellcheck · actionlint · bash + Python tests
+├── scripts/                   # ← marble.py shim + marble_lib/ stdlib package + thin bash wrappers
+├── docker/                    # optional GHCR builder Dockerfile
 ├── config/                    # kernel-sources · managers · susfs-refs · pins
 ├── patches/kernel-sources/    # optional per-preset CI-only patches
 ├── ak3/                       # AnyKernel3 overlay (anykernel.sh + banner)
-├── tests/                     # 18 policy suites
+├── tests/                     # 18 bash suites + Python unit tests (test_marble.py)
+├── pyproject.toml             # ruff + pytest config
 └── docs/                      # ARCHITECTURE · versions · manager-matrix
 ```
 
 > [!NOTE]
-> **Why bash in `scripts/` instead of composite actions?** Because you can run it on your laptop. Logic buried in YAML can only be tested by pushing to CI; `scripts/*.sh` plus `tests/*.sh` can be executed locally in seconds. The YAML stays thin and orchestrational on purpose.
+> **Why `scripts/marble.py` + thin bash wrappers instead of composite actions?** Because you can run and test everything locally in seconds. Core logic lives in pure-stdlib `scripts/marble.py`, thin `scripts/*.sh` wrappers keep workflow calls simple, and `tests/test_marble.py` plus `tests/test-*.sh` verify behavior outside CI.
 
 **Going deeper:** [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) covers CI topology, cache identity, LTO application order, packaging, trust boundaries, and how to add a preset.
 
@@ -514,8 +522,8 @@ marble-kernel-builder/
 - [KernelSU](https://github.com/tiann/KernelSU)
 - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next)
 - [pershoot `dev-susfs`](https://github.com/pershoot/KernelSU-Next)
-- [SukiSU Ultra](https://github.com/SukiSU-Ultra/SukiSU-Ultra)
-- [ReSukiSU](https://github.com/ReSukiSU/ReSukiSU)
+- [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) *(formerly SukiSU Ultra)*
+- [BakaSU](https://github.com/Baka-SU/BakaSU) *(formerly ReSukiSU)*
 
 **SUSFS**
 
@@ -531,7 +539,7 @@ marble-kernel-builder/
 
 This builder is glue. The hard parts belong to other people.
 
-**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU Ultra team](https://github.com/SukiSU-Ultra)** · **[ReSukiSU team](https://github.com/ReSukiSU)** · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X, aosp-pablo and pa-gr maintainers** — the kernel trees (calcite + vauxite) · **the marble community** — HyperOS and LOS-family device support.
+**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU-Nova team](https://github.com/SukiSU-Nova)** *(formerly SukiSU Ultra)* · **[BakaSU team](https://github.com/Baka-SU)** *(formerly ReSukiSU)* · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X, aosp-pablo and pa-gr maintainers** — the kernel trees (calcite + vauxite) · **the marble community** — HyperOS and LOS-family device support.
 
 🙏 Thank you to everyone who publishes their work openly.
 

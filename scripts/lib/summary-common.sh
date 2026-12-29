@@ -26,8 +26,8 @@ manager_display() {
     none)          echo "No Manager" ;;
     kernelsu)      echo "KernelSU" ;;
     kernelsu-next) echo "KernelSU-Next" ;;
-    sukisu-ultra)  echo "SukiSU Ultra" ;;
-    resukisu)      echo "ReSukiSU" ;;
+    sukisu-nova)   echo "SukiSU-Nova" ;;
+    bakasu)        echo "BakaSU" ;;
     *)             echo "$1" ;;
   esac
 }
@@ -36,8 +36,8 @@ manager_app_url() {
   case "$1" in
     kernelsu)      echo "https://github.com/tiann/KernelSU/releases" ;;
     kernelsu-next) echo "https://github.com/KernelSU-Next/KernelSU-Next/releases" ;;
-    sukisu-ultra)  echo "https://github.com/SukiSU-Ultra/SukiSU-Ultra/releases" ;;
-    resukisu)      echo "https://github.com/ReSukiSU/ReSukiSU" ;;
+    sukisu-nova)   echo "https://github.com/SukiSU-Nova/SukiSU-Nova/releases" ;;
+    bakasu)        echo "https://github.com/Baka-SU/BakaSU/releases" ;;
     *)             echo "" ;;
   esac
 }

@@ -63,6 +63,10 @@ on:
         required: false
         type: boolean
         default: true
+      cache_mode:
+        required: false
+        type: string
+        default: seed
 
 jobs:
   build:
@@ -70,12 +74,9 @@ jobs:
     timeout-minutes: 120
     permissions:
       contents: read
-      id-token: write
-      attestations: write
     outputs:
       flash_artifact_name: ${{ steps.artifact-name.outputs.name }}
     env:
-      GH_TOKEN: ${{ github.token }}
       KERNEL_SOURCE: ${{ inputs.kernel_source }}
       SOURCE_REF: ${{ inputs.source_ref }}
       MANAGER: ${{ inputs.manager }}
@@ -137,15 +138,14 @@ jobs:
         run: |
           available_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
           echo "available_gib=${available_gib}" >> "$GITHUB_OUTPUT"
-          # Wild-style: always free hosted SDKs for kernel builds so LTO + ccache have room.
-          # More aggressive messaging when free space is already low.
-          if (( available_gib < 40 )) || [[ "${{ inputs.lto }}" != "none" ]]; then
+          # Free hosted-runner SDKs only when actually low on disk space (< 35 GiB).
+          # Live ubuntu-24.04 runners expose ~84-87 GiB free; skipping avoids 1-3 min wasted per job.
+          if (( available_gib < 35 )); then
             echo "Freeing hosted-runner SDKs (free=${available_gib} GiB, lto=${{ inputs.lto }})"
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
               /usr/local/share/boost /usr/share/swift || true
           else
-            echo "${available_gib} GiB free and LTO=none; light cleanup only"
-            sudo rm -rf /usr/share/dotnet /opt/ghc || true
+            echo "${available_gib} GiB free; skipping unnecessary SDK cleanup"
           fi
           df -h /
 
@@ -155,6 +155,12 @@ jobs:
           set -euo pipefail
           swap_file="/swapfile"
           swap_size_gib=16
+
+          avail_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
+          if (( avail_gib < swap_size_gib + 15 )); then
+            echo "::error::Insufficient disk space for ${swap_size_gib}G swapfile (available: ${avail_gib} GiB, need >= $((swap_size_gib + 15)) GiB)"
+            exit 1
+          fi
 
           echo "Memory and swap (before):"
           free -h
@@ -183,11 +189,20 @@ jobs:
 
       - name: Install build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache cpio curl flex git jq kmod libelf-dev \
-            libncurses-dev libssl-dev lld llvm clang file python3 python-is-python3 \
-            rsync unzip zip zstd
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+              bc bison build-essential ccache cpio curl flex git jq kmod libelf-dev \
+              libncurses-dev libssl-dev libxml2 file python3 python-is-python3 \
+              rsync time unzip zip zstd; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to install build dependencies after ${attempt} attempts"
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
 
       - name: Restore Android kernel clang
         if: ${{ env.TOOLCHAIN == 'android-r416183b' }}
@@ -238,18 +253,19 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: llvm-22.1.8
-          key: marble-builder-llvm-v1-${{ runner.os }}-${{ runner.arch }}-22.1.8-df0e1ecf
+          key: marble-builder-llvm-v2-${{ runner.os }}-${{ runner.arch }}-22.1.8-8d5d1e52
 
       - name: Fetch LLVM 22.1.8
         if: ${{ env.TOOLCHAIN == 'llvm-22.1.8' }}
         run: |
           source config/marble.env
-          if [[ -x "${LLVM_22_1_8_BIN}/clang" ]]; then
+          if [[ -x "${LLVM_22_1_8_BIN}/clang" && -x "${LLVM_22_1_8_BIN}/ld.lld" ]]; then
             "${LLVM_22_1_8_BIN}/clang" --version
+          "${LLVM_22_1_8_BIN}/ld.lld" --version
             exit 0
           fi
 
-          archive="${RUNNER_TEMP}/LLVM-22.1.8-Linux-X64.tar.xz"
+          archive="${RUNNER_TEMP}/llvm-22.1.8-x86_64.tar.xz"
           curl --fail --location --retry 3 --retry-delay 10 \
             --output "${archive}" "${LLVM_22_1_8_URL}"
           echo "${LLVM_22_1_8_SHA256}  ${archive}" | sha256sum -c -
@@ -257,8 +273,11 @@ jobs:
           rm -rf llvm-22.1.8
           mkdir -p llvm-22.1.8
           tar -xJf "${archive}" -C llvm-22.1.8 --strip-components=1
+          rm -f "${archive}"
           test -x "${LLVM_22_1_8_BIN}/clang"
+          test -x "${LLVM_22_1_8_BIN}/ld.lld"
           "${LLVM_22_1_8_BIN}/clang" --version
+          "${LLVM_22_1_8_BIN}/ld.lld" --version
 
       - name: Select active toolchain
         run: |
@@ -294,6 +313,10 @@ jobs:
           "${active_bin}/clang" --version
 
       - name: Resolve refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUSFS_KEEP_CHECKOUT: "true"
+          SUSFS_CHECKOUT_DIR: ${{ runner.temp }}/susfs4ksu
         run: bash scripts/resolve-refs.sh
 
       - name: Generate ccache key
@@ -303,32 +326,79 @@ jobs:
         run: |
           source config/marble.env
           source release/resolved-refs.env
-          # Word splitting on the find output is intentional: every patch file has
-          # to reach sha256sum as its own argument.
-          # shellcheck disable=SC2046
-          config_hash="$(sha256sum scripts/build-kernel.sh config/marble.env config/managers.json \
-            config/susfs-refs.json config/kernel-sources.json scripts/resolve-kernel-source.sh \
-            scripts/apply-kernel-source-patches.sh \
-            $(find patches/kernel-sources -type f 2>/dev/null | sort || true) \
-            | sha256sum | cut -d' ' -f1)"
           toolchain_id="${ACTIVE_TOOLCHAIN_ID:-${TOOLCHAIN}}"
           lto_mode="${LTO:-thin}"
-          kernel_id="${KERNEL_SOURCE:-unknown}"
-          # v4: richer restore-keys (toolchain+lto, then kernel, then source, then manager).
-          base="marble-builder-ccache-v4-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-lto${lto_mode}"
-          kernel_prefix="${base}-${kernel_id}"
-          source_prefix="${kernel_prefix}-${source_commit}"
+          source_repo_slug="$(printf '%s' "${SOURCE_REPO:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
+          [[ -n "${source_repo_slug}" ]] || source_repo_slug="unknown"
+
+          # Scoped defconfig hash: only active preset config fields + target source_patches dir.
+          defconfig_hash="$(
+            python3 - "${KERNEL_SOURCE:-}" <<'PY'
+          import hashlib, json, pathlib, sys
+          ks = sys.argv[1]
+          sources = json.loads(pathlib.Path("config/kernel-sources.json").read_text(encoding="utf-8"))
+          entry = dict(sources.get(ks, {}))
+          for ignored in ("display", "notes", "rom_support", "author", "default_ref", "repo"):
+              entry.pop(ignored, None)
+          sp = entry.get("source_patches") or {}
+          patch_dir = sp.get("dir", "")
+          entry["source_patches_enabled"] = bool(sp.get("enabled") and patch_dir)
+          entry.pop("source_patches", None)
+          h = hashlib.sha256()
+          h.update(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+          if entry["source_patches_enabled"]:
+              p = pathlib.Path(patch_dir)
+              if p.is_dir():
+                  for f in sorted(x for x in p.rglob("*") if x.is_file()):
+                      h.update(f.as_posix().encode("utf-8"))
+                      h.update(f.read_bytes())
+          print(h.hexdigest()[:16])
+          PY
+          )"
+
+          # Full scoped config_hash: build scripts + marble.env + scoped preset + active manager config.
+          manager_hash="$(
+            python3 - "${MANAGER:-none}" <<'PY'
+          import hashlib, json, pathlib, sys
+          mgr = sys.argv[1]
+          managers = json.loads(pathlib.Path("config/managers.json").read_text(encoding="utf-8"))
+          entry = dict(managers.get(mgr, {}))
+          for ignored in ("display", "notes", "status"):
+              entry.pop(ignored, None)
+          print(hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:16])
+          PY
+          )"
+
+          patch_dir="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')).get(sys.argv[1],{}).get('source_patches',{}); print(p.get('dir','') if p.get('enabled') else '')" "${KERNEL_SOURCE:-}")"
+          config_hash="$(
+            {
+              sha256sum scripts/build-kernel.sh config/marble.env scripts/resolve-kernel-source.sh scripts/apply-kernel-source-patches.sh
+              if [[ -n "${patch_dir}" && -d "${patch_dir}" ]]; then
+                find "${patch_dir}" -type f -print0 | sort -z | xargs -0 -r sha256sum
+              fi
+              printf 'defconfig=%s manager=%s\n' "${defconfig_hash}" "${manager_hash}"
+            } | sha256sum | cut -d' ' -f1
+          )"
+
+          # v5: scoped config hash + repo/defconfig identity (no cross-preset busting or slug orphans).
+          base="marble-builder-ccache-v5-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-lto${lto_mode}"
+          repo_prefix="${base}-${source_repo_slug}-${defconfig_hash}"
+          source_prefix="${repo_prefix}-${source_commit}"
           manager_prefix="${source_prefix}-${MANAGER}"
           key="${manager_prefix}-${manager_commit:-none}-${susfs_commit:-none}-${BUILD_SCOPE}-${config_hash}"
+
+          # v2: unique per (repo, defconfig, commit, manager, susfs, scope, lto) to stop matrix save races.
+          thinlto_prefix="marble-builder-thinlto-v2-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${source_repo_slug}-${defconfig_hash}-lto${lto_mode}"
+          thinlto_key="${thinlto_prefix}-${source_commit}-${MANAGER}-${manager_commit:-none}-${susfs_commit:-none}-${BUILD_SCOPE}"
           {
             echo "key=${key}"
             echo "base=${base}"
-            echo "kernel_prefix=${kernel_prefix}"
+            echo "repo_prefix=${repo_prefix}"
             echo "source_prefix=${source_prefix}"
             echo "manager_prefix=${manager_prefix}"
             echo "lto_mode=${lto_mode}"
-            echo "thinlto_key=marble-builder-thinlto-v1-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${kernel_id}-${source_commit}-lto${lto_mode}"
-            echo "thinlto_prefix=marble-builder-thinlto-v1-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${kernel_id}-lto${lto_mode}"
+            echo "thinlto_key=${thinlto_key}"
+            echo "thinlto_prefix=${thinlto_prefix}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Restore ccache
@@ -341,7 +411,7 @@ jobs:
           restore-keys: |
             ${{ steps.cache-context.outputs.manager_prefix }}-
             ${{ steps.cache-context.outputs.source_prefix }}-
-            ${{ steps.cache-context.outputs.kernel_prefix }}-
+            ${{ steps.cache-context.outputs.repo_prefix }}-
             ${{ steps.cache-context.outputs.base }}-
 
       - name: Restore ThinLTO cache
@@ -353,6 +423,17 @@ jobs:
           key: ${{ steps.cache-context.outputs.thinlto_key }}
           restore-keys: |
             ${{ steps.cache-context.outputs.thinlto_prefix }}-
+
+      - name: Check restored ThinLTO cache
+        id: thinlto-check
+        if: ${{ inputs.lto == 'thin' }}
+        run: |
+          dir="/home/runner/.cache/thinlto"
+          if [[ -d "${dir}" ]] && find "${dir}" -type f -print -quit | grep -q .; then
+            echo "nonempty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nonempty=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Apply manager
         run: bash scripts/patch-manager.sh
@@ -373,6 +454,8 @@ jobs:
         run: bash scripts/package-anykernel.sh
 
       - name: Copy metadata into release
+        env:
+          CACHE_MODE: ${{ inputs.cache_mode }}
         run: |
           cp release/resolved-refs.env kernel-source/release/resolved-refs.env
           {
@@ -397,6 +480,7 @@ jobs:
             echo "toolchain=${TOOLCHAIN}"
             echo "toolchain_digest=${ACTIVE_TOOLCHAIN_DIGEST}"
             echo "lto=${LTO:-thin}"
+            echo "cache_mode=${CACHE_MODE}"
             echo "package_family=${PACKAGE_FAMILY:-}"
             echo "quality_channel=${QUALITY_CHANNEL:-experimental}"
             if [[ "${KERNEL_SOURCE:-melt}" == "melt" ]]; then
@@ -407,9 +491,19 @@ jobs:
             echo "ccache_key=${{ steps.cache-context.outputs.key }}"
             echo "ccache_hit=${{ steps.ccache-restore.outputs.cache-hit || 'false' }}"
             echo "thinlto_cache_key=${{ steps.cache-context.outputs.thinlto_key }}"
-            echo "thinlto_cache_hit=${{ steps.thinlto-restore.outputs.cache-hit || 'false' }}"
+            if [[ "${{ steps.thinlto-restore.outputs.cache-hit || 'false' }}" == "true" && "${{ steps.thinlto-check.outputs.nonempty || 'false' }}" == "true" ]]; then
+              echo "thinlto_cache_hit=true"
+            else
+              echo "thinlto_cache_hit=false"
+            fi
             echo "disk_available_before_build_gib=${{ steps.disk-space.outputs.available_gib }}"
-            cat kernel-source/release/resolved-refs.env
+            echo "runner_nproc=$(nproc)"
+            echo "runner_mem_total_gib=$(awk '/MemTotal:/ {printf "%.1f", $2/1048576}' /proc/meminfo 2>/dev/null || echo unknown)"
+            echo "runner_swap_gib=$(awk '/SwapTotal:/ {printf "%.1f", $2/1048576}' /proc/meminfo 2>/dev/null || echo unknown)"
+            if [[ -f kernel-source/release/build-metrics.env ]]; then
+              cat kernel-source/release/build-metrics.env
+            fi
+            grep -v '^source_commit=' kernel-source/release/resolved-refs.env || true
           } > kernel-source/release/build-info.txt
 
       - name: Write build-info JSON
@@ -429,11 +523,6 @@ jobs:
         id: artifact-name
         run: echo "name=marble-flash-${{ inputs.artifact_label }}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
 
-      - name: Generate artifact attestation
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: kernel-source/release/*.zip
-
       - name: Upload flashable artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -450,21 +539,55 @@ jobs:
             kernel-source/release/zip-audit.txt
             kernel-source/release/ccache-stats.txt
             kernel-source/release/zip-name.env
+            kernel-source/release/dtbs.tar.gz
+            kernel-source/release/modules.tar.gz
 
       # Object caches: save even when the build fails (e.g. 90% compile then OOM),
       # so the next run can reuse partial work. Never save on cancel. Exact GHA
-      # keys are immutable — only save when this run did not restore an exact hit.
+      # keys are immutable — only save on seed runs that did not restore an exact hit.
       # Product artifacts (ZIP/release) stay success-only above.
       - name: Save ccache
-        if: ${{ always() && inputs.enable_ccache && !cancelled() && steps.ccache-restore.outputs.cache-hit != 'true' }}
+        if: ${{ always() && inputs.enable_ccache && inputs.cache_mode == 'seed' && !cancelled() && steps.cache-context.outputs.key != '' && steps.ccache-restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.cache-context.outputs.key }}
 
+      - name: Check ThinLTO cache before save
+        id: thinlto-save-check
+        if: ${{ always() && inputs.lto == 'thin' && inputs.cache_mode == 'seed' && !cancelled() && steps.cache-context.outputs.thinlto_key != '' }}
+        run: |
+          dir="/home/runner/.cache/thinlto"
+          if [[ -d "${dir}" ]] && find "${dir}" -type f -print -quit | grep -q .; then
+            echo "nonempty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nonempty=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Save ThinLTO cache
-        if: ${{ always() && inputs.lto == 'thin' && !cancelled() && steps.thinlto-restore.outputs.cache-hit != 'true' }}
+        if: ${{ always() && inputs.lto == 'thin' && inputs.cache_mode == 'seed' && !cancelled() && steps.cache-context.outputs.thinlto_key != '' && steps.thinlto-restore.outputs.cache-hit != 'true' && steps.thinlto-save-check.outputs.nonempty == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/thinlto
           key: ${{ steps.cache-context.outputs.thinlto_key }}
+
+  attest:
+    name: Attest flashable artifact
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download flashable zip for attestation
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.flash_artifact_name }}
+          path: attest-artifact
+
+      - name: Generate artifact attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: attest-artifact/*.zip

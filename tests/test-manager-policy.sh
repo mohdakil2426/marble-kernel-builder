@@ -51,8 +51,8 @@ expected = {
     "none": "",
     "kernelsu": "tiann/KernelSU",
     "kernelsu-next": "KernelSU-Next/KernelSU-Next",
-    "sukisu-ultra": "SukiSU-Ultra/SukiSU-Ultra",
-    "resukisu": "ReSukiSU/ReSukiSU",
+    "sukisu-nova": "SukiSU-Nova/SukiSU-Nova",
+    "bakasu": "Baka-SU/BakaSU",
 }
 actual = {name: entry["repo"] for name, entry in managers.items()}
 if actual != expected:
@@ -65,6 +65,8 @@ PY
 
 expect_validation_failure kernelsu-next-susfs true
 expect_validation_failure custom false
+expect_validation_failure sukisu-ultra true
+expect_validation_failure resukisu true
 expect_validation_failure kernelsu true
 expect_validation_success none false
 expect_validation_success kernelsu false
@@ -79,8 +81,29 @@ if SOURCE_REPO=owner/repo SOURCE_REF=main MANAGER=kernelsu-next MANAGER_REF=dev 
    bash scripts/validate-inputs.sh >/dev/null 2>&1; then
   fail "validation accepted official KernelSU-Next dev with SUSFS"
 fi
-expect_validation_success sukisu-ultra true
-expect_validation_success resukisu true
+expect_validation_success sukisu-nova true
+expect_validation_success bakasu true
+
+for susfs_mgr in kernelsu-next sukisu-nova bakasu; do
+  SOURCE_REPO=owner/repo \
+  SOURCE_REF=main \
+  MANAGER="${susfs_mgr}" \
+  ENABLE_SUSFS=true \
+  SUSFS_VERSION=v2.4.0 \
+  bash scripts/validate-inputs.sh >/dev/null
+
+  v220_out="$(
+    SOURCE_REPO=owner/repo \
+    SOURCE_REF=main \
+    MANAGER="${susfs_mgr}" \
+    ENABLE_SUSFS=true \
+    SUSFS_VERSION=v2.2.0 \
+    bash scripts/validate-inputs.sh 2>&1
+  )"
+  if ! grep -q '::warning::' <<<"${v220_out}"; then
+    fail "validation for ${susfs_mgr} with SUSFS_VERSION=v2.2.0 should emit ::warning::"
+  fi
+done
 
 if SOURCE_REPO=owner/repo SOURCE_REF=main MANAGER=kernelsu-next ENABLE_SUSFS=true \
    MANAGER_REF=dev-susfs \
@@ -102,6 +125,14 @@ PY
 
 if ! grep -q 'manager-setup.sh "${manager_commit}"' scripts/patch-manager.sh; then
   fail "manager setup is not pinned to the resolved official commit"
+fi
+
+if ! grep -q 'rev-parse HEAD' scripts/patch-manager.sh; then
+  fail "patch-manager.sh does not verify cloned manager HEAD against resolved commit"
+fi
+
+if ! grep -Eq 'SukiSU-Nova/SukiSU-Nova.*manager_ref.*main' scripts/patch-manager.sh; then
+  fail "patch-manager.sh missing direct GitHub clone path for SukiSU-Nova/SukiSU-Nova main"
 fi
 
 echo "Manager source policy tests passed"

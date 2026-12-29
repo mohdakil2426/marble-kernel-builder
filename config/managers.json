@@ -1,6 +1,9 @@
 {
   "none": {
-    "display": "No manager",
+    "display": "No Manager",
+    "zip_token": "noroot",
+    "app_url": "",
+    "supports_susfs": false,
     "repo": "",
     "default_ref": "",
     "setup_path": "",
@@ -9,6 +12,9 @@
   },
   "kernelsu": {
     "display": "KernelSU",
+    "zip_token": "kernelsu",
+    "app_url": "https://github.com/tiann/KernelSU/releases",
+    "supports_susfs": false,
     "repo": "tiann/KernelSU",
     "default_ref": "main",
     "setup_path": "kernel/setup.sh",
@@ -18,6 +24,9 @@
   },
   "kernelsu-next": {
     "display": "KernelSU-Next",
+    "zip_token": "ksunext",
+    "app_url": "https://github.com/KernelSU-Next/KernelSU-Next/releases",
+    "supports_susfs": true,
     "repo": "KernelSU-Next/KernelSU-Next",
     "default_ref": "dev",
     "susfs_repo": "pershoot/KernelSU-Next",
@@ -26,22 +35,28 @@
     "status": "official-default-forked-susfs",
     "notes": "Official dev branch for non-SUSFS builds. SUSFS builds use pershoot/KernelSU-Next@dev-susfs, a fork branch based on official dev with SUSFS integration."
   },
-  "sukisu-ultra": {
-    "display": "SukiSU Ultra",
-    "repo": "SukiSU-Ultra/SukiSU-Ultra",
+  "sukisu-nova": {
+    "display": "SukiSU-Nova",
+    "zip_token": "sukisu-nova",
+    "app_url": "https://github.com/SukiSU-Nova/SukiSU-Nova/releases",
+    "supports_susfs": true,
+    "repo": "SukiSU-Nova/SukiSU-Nova",
     "default_ref": "main",
     "susfs_ref": "builtin",
     "setup_path": "kernel/setup.sh",
     "status": "official",
-    "notes": "Official main branch without SUSFS; official builtin branch is selected automatically when SUSFS is enabled."
+    "notes": "Renamed from SukiSU Ultra. Non-SUSFS builds clone main directly from GitHub to bypass the diverged Forgejo URL in upstream main/kernel/setup.sh; SUSFS builds use the builtin branch and require SUSFS v2.4.0/latest (for KSU_SUSFS_PRIORITY_UID_FILTER)."
   },
-  "resukisu": {
-    "display": "ReSukiSU",
-    "repo": "ReSukiSU/ReSukiSU",
+  "bakasu": {
+    "display": "BakaSU",
+    "zip_token": "bakasu",
+    "app_url": "https://github.com/Baka-SU/BakaSU/releases",
+    "supports_susfs": true,
+    "repo": "Baka-SU/BakaSU",
     "default_ref": "main",
     "susfs_ref": "main",
     "setup_path": "kernel/setup.sh",
     "status": "official",
-    "notes": "Official main branch includes manager-side SUSFS support."
+    "notes": "Renamed from ReSukiSU. Official main branch includes manager-side SUSFS support, uses KSU_VERSION = 30000 + commits + 700 in kernel/Kbuild, and requires SUSFS v2.4.0/latest (for KSU_SUSFS_PRIORITY_UID_FILTER)."
   }
 }

@@ -21,8 +21,8 @@ source config/marble.env
   exit 1
 }
 
-[[ "${LLVM_22_1_8_URL:-}" == https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-Linux-X64.tar.xz ]] || {
-  echo "FAIL: LLVM 22.1.8 URL must point at the official Linux X64 release asset" >&2
+[[ "${LLVM_22_1_8_URL:-}" == https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-22.1.8-x86_64.tar.xz ]] || {
+  echo "FAIL: LLVM 22.1.8 URL must point at the official kernel.org slim x86_64 release asset" >&2
   exit 1
 }
 

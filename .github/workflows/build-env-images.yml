@@ -1,0 +1,61 @@
+name: Build Marble Environment Images
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-image:
+    name: "Build env image (${{ matrix.toolchain }})"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain:
+          - android-r416183b
+          - llvm-22.1.8
+    steps:
+      - name: Checkout builder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Log in to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+
+      - name: Build and push builder image
+        env:
+          TOOLCHAIN: ${{ matrix.toolchain }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${REPO,,}/marble-env-${TOOLCHAIN}"
+          short_sha="${SHA::12}"
+          docker buildx build \
+            --platform linux/amd64 \
+            --file docker/Dockerfile.marble-env \
+            --build-arg "TOOLCHAIN=${TOOLCHAIN}" \
+            --label "org.opencontainers.image.source=${SOURCE_URL}" \
+            --tag "${image}:latest" \
+            --tag "${image}:${short_sha}" \
+            --push \
+            .
+
+      - name: Log out of GHCR
+        if: ${{ always() }}
+        run: docker logout ghcr.io || true

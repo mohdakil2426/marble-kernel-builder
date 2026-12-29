@@ -29,6 +29,8 @@ fi
 manager_root_candidates=(
   "${KERNEL_DIR}/KernelSU-Next"
   "${KERNEL_DIR}/KernelSU"
+  "${KERNEL_DIR}/SukiSU-Nova"
+  "${KERNEL_DIR}/BakaSU"
   "${KERNEL_DIR}/SukiSU-Ultra"
   "${KERNEL_DIR}/SukiSU"
   "${KERNEL_DIR}/ReSukiSU"
@@ -44,18 +46,32 @@ for candidate in "${manager_root_candidates[@]}"; do
 done
 
 makefile_candidates=(
+  "${KERNEL_DIR}/KernelSU-Next/kernel/Kbuild"
   "${KERNEL_DIR}/KernelSU-Next/kernel/Makefile"
+  "${KERNEL_DIR}/KernelSU/kernel/Kbuild"
   "${KERNEL_DIR}/KernelSU/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU-Nova/kernel/Kbuild"
+  "${KERNEL_DIR}/SukiSU-Nova/kernel/Makefile"
+  "${KERNEL_DIR}/BakaSU/kernel/Kbuild"
+  "${KERNEL_DIR}/BakaSU/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU-Ultra/kernel/Kbuild"
   "${KERNEL_DIR}/SukiSU-Ultra/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU/kernel/Kbuild"
   "${KERNEL_DIR}/SukiSU/kernel/Makefile"
+  "${KERNEL_DIR}/ReSukiSU/kernel/Kbuild"
   "${KERNEL_DIR}/ReSukiSU/kernel/Makefile"
+  "${KERNEL_DIR}/drivers/kernelsu/Kbuild"
   "${KERNEL_DIR}/drivers/kernelsu/Makefile"
 )
-if [[ -n "${manager_root}" && -f "${manager_root}/kernel/Makefile" ]]; then
-  makefile_candidates=("${manager_root}/kernel/Makefile" "${makefile_candidates[@]}")
-fi
-if [[ -n "${manager_root}" && -f "${manager_root}/Makefile" ]]; then
-  makefile_candidates=("${manager_root}/Makefile" "${makefile_candidates[@]}")
+if [[ -n "${manager_root}" ]]; then
+  prefix_candidates=()
+  [[ -f "${manager_root}/kernel/Kbuild" ]] && prefix_candidates+=("${manager_root}/kernel/Kbuild")
+  [[ -f "${manager_root}/kernel/Makefile" ]] && prefix_candidates+=("${manager_root}/kernel/Makefile")
+  [[ -f "${manager_root}/Kbuild" ]] && prefix_candidates+=("${manager_root}/Kbuild")
+  [[ -f "${manager_root}/Makefile" ]] && prefix_candidates+=("${manager_root}/Makefile")
+  if (( ${#prefix_candidates[@]} > 0 )); then
+    makefile_candidates=("${prefix_candidates[@]}" "${makefile_candidates[@]}")
+  fi
 fi
 
 manager_makefile=""
@@ -80,8 +96,14 @@ wild_base_for_manager() {
     kernelsu)
       echo "${MANAGER_VERSION_BASE:-30000}"
       ;;
-    kernelsu-next|sukisu-ultra|resukisu)
+    bakasu)
+      # BakaSU kernel/Kbuild and manager/build.gradle.kts use: 30000 + commits + 700.
+      echo "${MANAGER_VERSION_BASE:-30700}"
+      ;;
+    kernelsu-next|sukisu-nova)
       # Wild KSUN: older histories use 10200, newer use 30000 past ~2684 commits.
+      # SukiSU-Nova main/builtin compute exact upstream KSU_VERSION at build time;
+      # parse-manager-log overrides this seed from build.log.
       if [[ -n "${MANAGER_VERSION_BASE:-}" ]]; then
         echo "${MANAGER_VERSION_BASE}"
       elif (( commits < 2684 )); then

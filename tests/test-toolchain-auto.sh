@@ -2,7 +2,17 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "${repo_root}"
+tmp_dir="$(mktemp -d)"
+trap 'rm -rf "${tmp_dir}"' EXIT
+
+mkdir -p "${tmp_dir}/config" "${tmp_dir}/scripts"
+cp "${repo_root}/config/kernel-sources.json" "${tmp_dir}/config/"
+cp "${repo_root}/scripts/marble.py" "${tmp_dir}/scripts/"
+cp -R "${repo_root}/scripts/marble_lib" "${tmp_dir}/scripts/"
+cp "${repo_root}/scripts/resolve-toolchain.sh" "${tmp_dir}/scripts/"
+cp "${repo_root}/scripts/resolve-kernel-source.sh" "${tmp_dir}/scripts/"
+
+cd "${tmp_dir}"
 
 out="$(KERNEL_SOURCE=lineageos-23.2 SOURCE_REF='' TOOLCHAIN=auto bash scripts/resolve-toolchain.sh)"
 echo "${out}" | grep -q 'TOOLCHAIN=llvm-22.1.8' || {

@@ -7,6 +7,7 @@ KERNEL_SOURCE="${KERNEL_SOURCE:-melt}"
 SOURCE_REF="${SOURCE_REF:-}"
 KERNEL_DIR="${KERNEL_DIR:-kernel-source}"
 CONFIG_JSON="${CONFIG_JSON:-config/kernel-sources.json}"
+PYTHON="${PYTHON:-python3}"
 
 if [[ ! -f "${CONFIG_JSON}" ]]; then
   echo "::error::Missing ${CONFIG_JSON}"
@@ -18,19 +19,40 @@ if [[ ! -d "${KERNEL_DIR}" ]]; then
   exit 1
 fi
 
-sp_enabled="$(jq -r --arg s "${KERNEL_SOURCE}" '.[$s].source_patches.enabled // false' "${CONFIG_JSON}")"
-if [[ "${sp_enabled}" != "true" ]]; then
+sp_meta="$(
+  "${PYTHON}" - "${CONFIG_JSON}" "${KERNEL_SOURCE}" <<'PY'
+import json
+import sys
+
+config_path, preset_id = sys.argv[1], sys.argv[2]
+with open(config_path, encoding="utf-8") as fh:
+    presets = json.load(fh)
+
+sp = (presets.get(preset_id) or {}).get("source_patches") or {}
+enabled = "true" if sp.get("enabled") is True else "false"
+patch_dir = str(sp.get("dir") or "")
+refs = sp.get("match_refs") or []
+if isinstance(refs, list):
+    match_refs = " ".join(str(r) for r in refs)
+else:
+    match_refs = str(refs)
+
+print(enabled)
+print(patch_dir)
+print(match_refs)
+PY
+)"
+mapfile -t sp_lines <<<"${sp_meta}"
+
+sp_enabled="${sp_lines[0]:-false}"
+PATCH_DIR="${sp_lines[1]:-}"
+match_refs="${sp_lines[2]:-}"
+
+if [[ "${sp_enabled}" != "true" || -z "${PATCH_DIR}" ]]; then
   echo "No source-local patches configured for ${KERNEL_SOURCE} (noop)."
   exit 0
 fi
 
-PATCH_DIR="$(jq -r --arg s "${KERNEL_SOURCE}" '.[$s].source_patches.dir // empty' "${CONFIG_JSON}")"
-if [[ -z "${PATCH_DIR}" ]]; then
-  echo "No source-local patches configured for ${KERNEL_SOURCE} (noop)."
-  exit 0
-fi
-
-match_refs="$(jq -r --arg s "${KERNEL_SOURCE}" '.[$s].source_patches.match_refs // [] | if type=="array" then join(" ") else . end' "${CONFIG_JSON}")"
 if [[ -n "${match_refs}" ]]; then
   matched=0
   for ref in ${match_refs}; do

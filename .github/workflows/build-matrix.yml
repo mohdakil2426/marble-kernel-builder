@@ -43,10 +43,6 @@ on:
         type: boolean
         default: false
       # ── Root Managers ──
-      ui_separator_manager_fake_button:
-        description: "━━━ 👑 MANAGER ━━━"
-        type: boolean
-        default: false
       build_none:
         description: "Manager: Baseline (No Root)"
         type: boolean
@@ -59,22 +55,18 @@ on:
         description: "Manager: KernelSU-Next"
         type: boolean
         default: false
-      build_sukisu_ultra:
-        description: "Manager: SukiSU Ultra"
+      build_sukisu_nova:
+        description: "Manager: SukiSU-Nova"
         type: boolean
         default: false
-      build_resukisu:
-        description: "Manager: ReSukiSU"
+      build_bakasu:
+        description: "Manager: BakaSU"
         type: boolean
         default: false
 
       # ── Configuration & Features ──
-      ui_separator_config_fake_button:
-        description: "━━━ ⚙️ CONFIG ━━━"
-        type: boolean
-        default: false
       enable_susfs:
-        description: "Enable SUSFS (applies to KSUNext, SukiSU Ultra, ReSukiSU)"
+        description: "Enable SUSFS (applies to KSUNext, SukiSU-Nova, BakaSU)"
         type: boolean
         default: false
       susfs_version:
@@ -83,6 +75,7 @@ on:
         default: latest
         options:
           - latest
+          - v2.4.0
           - v2.2.0
           - v2.1.0
           - custom
@@ -130,17 +123,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.build_scope }}
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.build_scope }}-${{ inputs.build_source_all }}-${{ inputs.build_source_melt }}-${{ inputs.build_source_lineageos_branch }}-${{ inputs.build_source_evolution_x }}-${{ inputs.build_source_aosp_pablo_branch }}-${{ inputs.build_source_pa_gr_branch }}-${{ inputs.build_none }}-${{ inputs.build_kernelsu }}-${{ inputs.build_kernelsu_next }}-${{ inputs.build_sukisu_nova }}-${{ inputs.build_bakasu }}
   cancel-in-progress: false
 
 jobs:
   setup:
     name: Generate matrix and validate policy
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     outputs:
       matrix: ${{ steps.gen.outputs.matrix }}
+      seed_matrix: ${{ steps.gen.outputs.seed_matrix }}
+      fanout_matrix: ${{ steps.gen.outputs.fanout_matrix }}
+      has_fanout: ${{ steps.gen.outputs.has_fanout }}
     steps:
       - name: Checkout builder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -174,18 +172,18 @@ jobs:
           BUILD_NONE: ${{ inputs.build_none }}
           BUILD_KERNELSU: ${{ inputs.build_kernelsu }}
           BUILD_KERNELSU_NEXT: ${{ inputs.build_kernelsu_next }}
-          BUILD_SUKISU_ULTRA: ${{ inputs.build_sukisu_ultra }}
-          BUILD_RESUKISU: ${{ inputs.build_resukisu }}
+          BUILD_SUKISU_NOVA: ${{ inputs.build_sukisu_nova }}
+          BUILD_BAKASU: ${{ inputs.build_bakasu }}
           ENABLE_SUSFS: ${{ inputs.enable_susfs }}
         run: |
           matrix="$(bash scripts/generate-build-matrix.sh)"
           echo "Generated matrix: ${matrix}"
-  build:
-    name: ${{ matrix.label }}
+  seed:
+    name: "[seed] ${{ matrix.label }}"
     needs: setup
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+      matrix: ${{ fromJSON(needs.setup.outputs.seed_matrix) }}
     permissions:
       contents: read
       id-token: write
@@ -205,15 +203,49 @@ jobs:
       toolchain: ${{ inputs.toolchain }}
       lto: ${{ inputs.lto }}
       enable_ccache: ${{ inputs.enable_ccache }}
+      cache_mode: seed
+      artifact_label: ${{ matrix.label }}
+      run_policy_tests: false
+      publish_step_summary: false
+
+  fanout:
+    name: "${{ matrix.label }}"
+    needs: [setup, seed]
+    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout == 'true' }}
+    strategy:
+      fail-fast: false
+      max-parallel: 16
+      matrix: ${{ fromJSON(needs.setup.outputs.fanout_matrix) }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/build-core.yml
+    with:
+      kernel_source: ${{ matrix.kernel_source }}
+      source_ref: ${{ inputs.source_ref }}
+      manager: ${{ matrix.manager }}
+      manager_ref: ""
+      enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
+      susfs_version: ${{ inputs.susfs_version }}
+      susfs_kernel_branch: gki-android12-5.10
+      susfs_ref: ${{ inputs.susfs_ref }}
+      susfs_expected_version: ""
+      build_scope: ${{ inputs.build_scope }}
+      toolchain: ${{ inputs.toolchain }}
+      lto: ${{ inputs.lto }}
+      enable_ccache: ${{ inputs.enable_ccache }}
+      cache_mode: restore-only
       artifact_label: ${{ matrix.label }}
       run_policy_tests: false
       publish_step_summary: false
 
   aggregate-summary:
     name: Generate combined matrix summary
-    needs: build
-    if: ${{ always() }}
+    needs: [setup, seed, fanout]
+    if: ${{ always() && needs.setup.result == 'success' && (needs.seed.result != 'skipped' || needs.fanout.result != 'skipped') && !cancelled() }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
       actions: read
@@ -249,9 +281,10 @@ jobs:
 
   release:
     name: Create ZIP-only draft release
-    needs: [build, aggregate-summary]
-    if: ${{ inputs.create_draft_release == true && needs.build.result == 'success' && needs.aggregate-summary.result == 'success' }}
+    needs: [seed, fanout, aggregate-summary]
+    if: ${{ inputs.create_draft_release == true && needs.aggregate-summary.result == 'success' && (needs.seed.result == 'success' || needs.seed.result == 'skipped') && (needs.fanout.result == 'success' || needs.fanout.result == 'skipped') }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: write
@@ -302,13 +335,21 @@ jobs:
           done
           source_slug="$(IFS=-; printf '%s' "${slug_parts[*]}")"
 
-          if [[ "${#source_names[@]}" -eq 1 ]]; then
-            display="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')); print(p.get(sys.argv[1],{}).get('display') or sys.argv[1])" "${source_names[0]}")"
-          else
+          total_presets="$(python3 -c "import json; print(len(json.load(open('config/kernel-sources.json',encoding='utf-8'))))")"
+          if (( ${#source_names[@]} >= total_presets )); then
+            tag="marble-all-r${GITHUB_RUN_NUMBER}"
+            display="ALL (${#source_names[@]} sources)"
+          elif (( ${#source_names[@]} > 3 )); then
+            tag="marble-multi-${#source_names[@]}src-r${GITHUB_RUN_NUMBER}"
             display="${#source_names[@]} sources"
+          else
+            tag="marble-${source_slug}-r${GITHUB_RUN_NUMBER}"
+            if [[ "${#source_names[@]}" -eq 1 ]]; then
+              display="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')); print(p.get(sys.argv[1],{}).get('display') or sys.argv[1])" "${source_names[0]}")"
+            else
+              display="${#source_names[@]} sources"
+            fi
           fi
-
-          tag="marble-${source_slug}-r${GITHUB_RUN_NUMBER}"
           if gh release view "${tag}" >/dev/null 2>&1; then
             echo "::error::Release ${tag} already exists"
             exit 1
@@ -330,8 +371,17 @@ jobs:
             notes_file="matrix-summary.md"
           fi
 
-          gh release create "${tag}" "${release_assets[@]}" \
-            --draft \
-            --target "${GITHUB_SHA}" \
-            --title "Marble Kernel · ${display} · r${GITHUB_RUN_NUMBER}" \
-            --notes-file "${notes_file}"
+          for attempt in 1 2 3; do
+            if gh release create "${tag}" "${release_assets[@]}" \
+              --draft \
+              --target "${GITHUB_SHA}" \
+              --title "Marble Kernel · ${display} · r${GITHUB_RUN_NUMBER}" \
+              --notes-file "${notes_file}"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to create draft release ${tag} after ${attempt} attempts"
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done
