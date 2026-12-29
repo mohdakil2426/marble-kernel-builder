@@ -16,7 +16,7 @@ banner="$(
 grep -q 'Marble Kernel' <<<"${banner}" || { echo "FAIL: missing title" >&2; exit 1; }
 grep -q 'Family   : LOS' <<<"${banner}" || { echo "FAIL: family" >&2; exit 1; }
 grep -q 'Source   : lineageos-23.2' <<<"${banner}" || { echo "FAIL: source" >&2; exit 1; }
-grep -q 'Kernel   : 5.10.269' <<<"${banner}" || { echo "FAIL: kernel version" >&2; exit 1; }
+grep -q 'Kernel   : android12-5.10-269' <<<"${banner}" || { echo "FAIL: kernel version" >&2; exit 1; }
 grep -q 'SUSFS    : v2.2.0' <<<"${banner}" || { echo "FAIL: susfs" >&2; exit 1; }
 grep -q 'LTO      : thin' <<<"${banner}" || { echo "FAIL: lto" >&2; exit 1; }
 

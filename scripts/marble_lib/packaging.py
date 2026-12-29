@@ -154,6 +154,7 @@ def _resolve_packaging_context() -> dict[str, str]:
         "kernel_source": kernel_source,
         "kernel_base": kernel_base,
         "kernel_version": kernel_version,
+        "kernel_label": seg,
         "manager_banner": manager_banner,
         "susfs_banner": susfs_banner,
         "lto": lto,
@@ -178,8 +179,8 @@ def cmd_banner(_args: argparse.Namespace) -> int:
         f"Family   : {ctx['package_family']}",
         f"Source   : {ctx['kernel_source']}",
     ]
-    if ctx["kernel_version"]:
-        lines.append(f"Kernel   : {ctx['kernel_version']}")
+    if ctx["kernel_label"]:
+        lines.append(f"Kernel   : {ctx['kernel_label']}")
     lines.extend(
         [
             f"Manager  : {ctx['manager_banner']}",

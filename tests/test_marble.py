@@ -928,7 +928,7 @@ class TestPackageNameAndBanner(unittest.TestCase):
             self.assertIn("Marble Kernel", proc.stdout)
             self.assertIn("Family   : LOS", proc.stdout)
             self.assertIn("Source   : lineageos-23.2", proc.stdout)
-            self.assertIn("Kernel   : 5.10.269", proc.stdout)
+            self.assertIn("Kernel   : android12-5.10-269", proc.stdout)
             self.assertIn("SUSFS    : v2.2.0", proc.stdout)
             self.assertIn("LTO      : thin", proc.stdout)
             self.assertNotIn("██", proc.stdout)
