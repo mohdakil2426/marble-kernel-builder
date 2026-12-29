@@ -550,7 +550,7 @@ jobs:
   release:
     name: Create draft release (ZIPs + companions)
     needs: [seed-melt, fanout-melt, seed-los, fanout-los, finalize]
-    if: ${{ inputs.create_draft_release == true && needs.finalize.result == 'success' && (needs.seed-melt.result == 'success' || needs.seed-melt.result == 'skipped') && (needs.fanout-melt.result == 'success' || needs.fanout-melt.result == 'skipped') && (needs.seed-los.result == 'success' || needs.seed-los.result == 'skipped') && (needs.fanout-los.result == 'success' || needs.fanout-los.result == 'skipped') }}
+    if: ${{ always() && !cancelled() && inputs.create_draft_release == true && needs.finalize.result == 'success' && (needs.seed-melt.result == 'success' || needs.seed-melt.result == 'skipped') && (needs.fanout-melt.result == 'success' || needs.fanout-melt.result == 'skipped') && (needs.seed-los.result == 'success' || needs.seed-los.result == 'skipped') && (needs.fanout-los.result == 'success' || needs.fanout-los.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
