@@ -798,6 +798,13 @@ if [[ -z "${val_line}" || -z "${res_line}" || "${val_line}" -ge "${res_line}" ]]
   echo "FAIL: build-core.yml must validate raw SOURCE_REF/CACHE_BACKEND/CACHE_MODE before resolve-kernel-source.sh" >&2
   exit 1
 fi
+src_env_line="$(grep -n '^          source release/kernel-source.env$' <<<"${cfg_step}" | head -n1 | cut -d: -f1 || true)"
+tc_exp_line="$(grep -n '^          export TOOLCHAIN=' <<<"${cfg_step}" | head -n1 | cut -d: -f1 || true)"
+vi_line="$(grep -n '^          bash scripts/validate-inputs.sh$' <<<"${cfg_step}" | head -n1 | cut -d: -f1 || true)"
+if [[ -z "${src_env_line}" || -z "${tc_exp_line}" || -z "${vi_line}" || "${src_env_line}" -ge "${vi_line}" || "${tc_exp_line}" -ge "${vi_line}" ]]; then
+  echo "FAIL: build-core.yml must source release/kernel-source.env and export TOOLCHAIN before validate-inputs.sh" >&2
+  exit 1
+fi
 
 grep -Fq 'scripts/install-oras.sh' <<<"${build_job}" || {
   echo "FAIL: jobs.build must install ORAS via scripts/install-oras.sh" >&2

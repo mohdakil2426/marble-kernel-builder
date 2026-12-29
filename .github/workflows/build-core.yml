@@ -167,7 +167,19 @@ jobs:
             done
           fi
           bash scripts/resolve-kernel-source.sh
-          bash scripts/resolve-toolchain.sh
+          # GITHUB_ENV is only loaded for subsequent steps, so export resolved values here
+          # before running resolve-toolchain.sh and validate-inputs.sh in the same step.
+          set -a
+          # shellcheck disable=SC1091
+          source release/kernel-source.env
+          set +a
+          resolved_toolchain="$(bash scripts/resolve-toolchain.sh | awk -F= '/^TOOLCHAIN=/{print $2; exit}')"
+          if [[ -z "${resolved_toolchain}" ]]; then
+            echo "::error::resolve-toolchain.sh did not output TOOLCHAIN="
+            exit 1
+          fi
+          export TOOLCHAIN="${resolved_toolchain}"
+          echo "Resolved TOOLCHAIN=${TOOLCHAIN}"
           bash scripts/validate-inputs.sh
           # shellcheck disable=SC1091
           source config/marble.env
