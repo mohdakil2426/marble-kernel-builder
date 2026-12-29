@@ -29,6 +29,9 @@ fi
 manager_root_candidates=(
   "${KERNEL_DIR}/KernelSU-Next"
   "${KERNEL_DIR}/KernelSU"
+  "${KERNEL_DIR}/SukiSU-Nova"
+  "${KERNEL_DIR}/BakaSU"
+  "${KERNEL_DIR}/FinaSU"
   "${KERNEL_DIR}/SukiSU-Ultra"
   "${KERNEL_DIR}/SukiSU"
   "${KERNEL_DIR}/ReSukiSU"
@@ -44,18 +47,34 @@ for candidate in "${manager_root_candidates[@]}"; do
 done
 
 makefile_candidates=(
+  "${KERNEL_DIR}/KernelSU-Next/kernel/Kbuild"
   "${KERNEL_DIR}/KernelSU-Next/kernel/Makefile"
+  "${KERNEL_DIR}/KernelSU/kernel/Kbuild"
   "${KERNEL_DIR}/KernelSU/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU-Nova/kernel/Kbuild"
+  "${KERNEL_DIR}/SukiSU-Nova/kernel/Makefile"
+  "${KERNEL_DIR}/BakaSU/kernel/Kbuild"
+  "${KERNEL_DIR}/BakaSU/kernel/Makefile"
+  "${KERNEL_DIR}/FinaSU/kernel/Kbuild"
+  "${KERNEL_DIR}/FinaSU/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU-Ultra/kernel/Kbuild"
   "${KERNEL_DIR}/SukiSU-Ultra/kernel/Makefile"
+  "${KERNEL_DIR}/SukiSU/kernel/Kbuild"
   "${KERNEL_DIR}/SukiSU/kernel/Makefile"
+  "${KERNEL_DIR}/ReSukiSU/kernel/Kbuild"
   "${KERNEL_DIR}/ReSukiSU/kernel/Makefile"
+  "${KERNEL_DIR}/drivers/kernelsu/Kbuild"
   "${KERNEL_DIR}/drivers/kernelsu/Makefile"
 )
-if [[ -n "${manager_root}" && -f "${manager_root}/kernel/Makefile" ]]; then
-  makefile_candidates=("${manager_root}/kernel/Makefile" "${makefile_candidates[@]}")
-fi
-if [[ -n "${manager_root}" && -f "${manager_root}/Makefile" ]]; then
-  makefile_candidates=("${manager_root}/Makefile" "${makefile_candidates[@]}")
+if [[ -n "${manager_root}" ]]; then
+  prefix_candidates=()
+  [[ -f "${manager_root}/kernel/Kbuild" ]] && prefix_candidates+=("${manager_root}/kernel/Kbuild")
+  [[ -f "${manager_root}/kernel/Makefile" ]] && prefix_candidates+=("${manager_root}/kernel/Makefile")
+  [[ -f "${manager_root}/Kbuild" ]] && prefix_candidates+=("${manager_root}/Kbuild")
+  [[ -f "${manager_root}/Makefile" ]] && prefix_candidates+=("${manager_root}/Makefile")
+  if (( ${#prefix_candidates[@]} > 0 )); then
+    makefile_candidates=("${prefix_candidates[@]}" "${makefile_candidates[@]}")
+  fi
 fi
 
 manager_makefile=""
@@ -77,11 +96,18 @@ fi
 wild_base_for_manager() {
   local commits="$1"
   case "${MANAGER}" in
-    kernelsu)
+    kernelsu|finasu)
+      # KernelSU and FinaSU kernel/Kbuild use: 30000 + commits.
       echo "${MANAGER_VERSION_BASE:-30000}"
       ;;
-    kernelsu-next|sukisu-ultra|resukisu)
+    bakasu)
+      # BakaSU kernel/Kbuild and manager/build.gradle.kts use: 30000 + commits + 700.
+      echo "${MANAGER_VERSION_BASE:-30700}"
+      ;;
+    kernelsu-next|sukisu-nova)
       # Wild KSUN: older histories use 10200, newer use 30000 past ~2684 commits.
+      # SukiSU-Nova main/builtin compute exact upstream KSU_VERSION at build time;
+      # parse-manager-log overrides this seed from build.log.
       if [[ -n "${MANAGER_VERSION_BASE:-}" ]]; then
         echo "${MANAGER_VERSION_BASE}"
       elif (( commits < 2684 )); then
@@ -107,7 +133,36 @@ for d in "${manager_root}" "$(dirname "${manager_makefile}")" "$(dirname "$(dirn
 done
 
 if [[ -n "${git_dir_for_count}" ]]; then
-  commits_count="$(git -C "${git_dir_for_count}" rev-list --count HEAD 2>/dev/null || true)"
+  is_shallow="$(git -C "${git_dir_for_count}" rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+  if [[ "${is_shallow}" == "true" ]]; then
+    echo "::warning::Manager repository at ${git_dir_for_count} is shallow; commit count for version code may be inaccurate"
+    if [[ "${ALLOW_UNSHALLOW_FOR_VERSION:-true}" == "true" ]]; then
+      git -C "${git_dir_for_count}" fetch --unshallow origin >/dev/null 2>&1 || \
+        echo "::warning::Could not unshallow ${git_dir_for_count}; continuing with existing history"
+    fi
+  fi
+
+  base_branch="${MANAGER_BASE_BRANCH:-}"
+  if [[ -z "${base_branch}" && -f "${RESOLVED_REFS_FILE}" ]]; then
+    base_branch="$(sed -nE 's/^manager_ref=//p' "${RESOLVED_REFS_FILE}" | tail -n1 | tr -d '[:space:]')"
+  fi
+
+  count_ref="HEAD"
+  if [[ -n "${base_branch}" ]] && git -C "${git_dir_for_count}" show-ref --verify --quiet "refs/remotes/origin/${base_branch}"; then
+    mb="$(git -C "${git_dir_for_count}" merge-base HEAD "refs/remotes/origin/${base_branch}" 2>/dev/null || true)"
+    if [[ -n "${mb}" ]]; then
+      count_ref="${mb}"
+      echo "Using merge-base ${mb} (HEAD vs origin/${base_branch}) for commit count"
+    fi
+  elif git -C "${git_dir_for_count}" show-ref --verify --quiet "refs/remotes/origin/HEAD"; then
+    mb="$(git -C "${git_dir_for_count}" merge-base HEAD "refs/remotes/origin/HEAD" 2>/dev/null || true)"
+    if [[ -n "${mb}" ]]; then
+      count_ref="${mb}"
+      echo "Using merge-base ${mb} (HEAD vs origin/HEAD) for commit count"
+    fi
+  fi
+
+  commits_count="$(git -C "${git_dir_for_count}" rev-list --count "${count_ref}" 2>/dev/null || true)"
   if [[ "${commits_count}" =~ ^[0-9]+$ ]] && (( commits_count > 0 )); then
     base_version="$(wild_base_for_manager "${commits_count}")"
     manager_version_code="$((commits_count + base_version))"
@@ -127,6 +182,14 @@ if [[ -n "${git_dir_for_count}" ]]; then
       echo "Injected KERNELSU_VERSION=${manager_version_code} into ${manager_makefile}"
     else
       echo "Note: no DKSU_VERSION/KSU_VERSION numeric assignment to inject; computed code still recorded for packaging"
+    fi
+  fi
+
+  manager_version_tag="$(git -C "${git_dir_for_count}" describe --tags --abbrev=0 2>/dev/null || true)"
+  if [[ -n "${manager_version_tag}" && "${manager_version_tag}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+    if grep -qE '^(export[[:space:]]+)?KSU_VERSION_TAG[[:space:]]*[?:]?=' "${manager_makefile}" 2>/dev/null; then
+      sed -i -E "s|^((export[[:space:]]+)?KSU_VERSION_TAG[[:space:]]*[?:]?=[[:space:]]*).*|\\1${manager_version_tag}|" "${manager_makefile}" || true
+      echo "Injected KSU_VERSION_TAG=${manager_version_tag} into ${manager_makefile}"
     fi
   fi
 fi

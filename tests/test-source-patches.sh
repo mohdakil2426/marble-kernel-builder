@@ -11,31 +11,15 @@ import json
 from pathlib import Path
 
 presets = json.loads(Path("config/kernel-sources.json").read_text(encoding="utf-8"))
-assert "pa-gr" in presets
-sp = presets["pa-gr"].get("source_patches") or {}
-assert sp.get("enabled") is True
-assert sp.get("dir") == "patches/kernel-sources/pa-gr/vauxite"
-assert "vauxite" in (sp.get("match_refs") or [])
-
-# Only pa-gr should have source_patches for now
 for name, preset in presets.items():
-    if name == "pa-gr":
-        continue
-    assert not preset.get("source_patches"), f"{name} must not declare source_patches yet"
-
-series = Path("patches/kernel-sources/pa-gr/vauxite/series").read_text(encoding="utf-8")
-assert "0001-kvm-arm64-init-clidr-for-clang22.patch" in series
-patch = Path("patches/kernel-sources/pa-gr/vauxite/0001-kvm-arm64-init-clidr-for-clang22.patch")
-assert patch.is_file()
-text = patch.read_text(encoding="utf-8")
-assert "struct sys_reg_desc clidr = {0}" in text
-assert "pa-gr" in text or "Clang 22" in text
-print("source patch assets ok")
+    assert not preset.get("source_patches"), f"{name} must not declare source_patches when none are active"
+print("active presets have no source_patches ok")
 PY
 
-# Noop path for melt (no patches)
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
+
+# Noop path for melt (no patches)
 mkdir -p "${tmp}/kernel-source"
 out="$(
   KERNEL_SOURCE=melt SOURCE_REF=melt-rebase KERNEL_DIR="${tmp}/kernel-source" \
@@ -47,43 +31,88 @@ echo "${out}" | grep -qi 'noop\|No source-local' || {
   exit 1
 }
 
-# Ref mismatch for pa-gr
+# Synthetic preset + patch directory fixture covering ref gating, apply, and reject paths
+synth_patches="${tmp}/patches/synth"
+synth_config="${tmp}/kernel-sources.json"
+mkdir -p "${synth_patches}"
+
+cat >"${synth_patches}/series" <<'SERIES'
+# synthetic patch series
+0001-synth-init.patch
+SERIES
+
+cat >"${synth_patches}/0001-synth-init.patch" <<'PATCH'
+--- a/drivers/synth/example.c
++++ b/drivers/synth/example.c
+@@ -1,4 +1,4 @@
+ int synth_value(void)
+ {
+-    int val;
++    int val = 0;
+     return val;
+ }
+PATCH
+
+"${PYTHON}" - "${synth_config}" "${synth_patches}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+cfg_path, patch_dir = Path(sys.argv[1]), sys.argv[2]
+cfg = {
+    "synth-src": {
+        "display": "Synthetic Source",
+        "default_ref": "main",
+        "source_patches": {
+            "enabled": True,
+            "dir": patch_dir,
+            "match_refs": ["main", "next"],
+        },
+    }
+}
+cfg_path.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+PY
+
+# Ref mismatch skips
 out="$(
-  KERNEL_SOURCE=pa-gr SOURCE_REF=other-branch KERNEL_DIR="${tmp}/kernel-source" \
+  CONFIG_JSON="${synth_config}" KERNEL_SOURCE=synth-src SOURCE_REF=other-branch \
+    KERNEL_DIR="${tmp}/kernel-source" \
     bash scripts/apply-kernel-source-patches.sh
 )"
 echo "${out}" | grep -qi 'Skipping\|ref' || {
-  echo "FAIL: pa-gr non-vauxite ref should skip" >&2
+  echo "FAIL: synth-src non-matching ref should skip" >&2
   echo "${out}" >&2
   exit 1
 }
 
-# Apply on a mini tree that contains the target hunk
-mkdir -p "${tmp}/ks/arch/arm64/kvm"
-cat >"${tmp}/ks/arch/arm64/kvm/sys_regs.c" <<'C'
-void kvm_sys_reg_table_init(void)
+# Apply on a mini tree for each matching ref
+for ref in main next; do
+  tree="${tmp}/ks-${ref}"
+  mkdir -p "${tree}/drivers/synth"
+  cat >"${tree}/drivers/synth/example.c" <<'C'
+int synth_value(void)
 {
-	unsigned int i;
-	struct sys_reg_desc clidr;
-
-	/* Make sure tables are unique and in order. */
-	BUG_ON(check_sysreg_table(sys_reg_descs, ARRAY_SIZE(sys_reg_descs), false));
+    int val;
+    return val;
 }
 C
 
-KERNEL_SOURCE=pa-gr SOURCE_REF=vauxite KERNEL_DIR="${tmp}/ks" \
-  bash scripts/apply-kernel-source-patches.sh >/dev/null
+  CONFIG_JSON="${synth_config}" KERNEL_SOURCE=synth-src SOURCE_REF="${ref}" \
+    KERNEL_DIR="${tree}" \
+    bash scripts/apply-kernel-source-patches.sh >/dev/null
 
-grep -q 'struct sys_reg_desc clidr = {0};' "${tmp}/ks/arch/arm64/kvm/sys_regs.c" || {
-  echo "FAIL: patch did not initialize clidr" >&2
-  cat "${tmp}/ks/arch/arm64/kvm/sys_regs.c" >&2
-  exit 1
-}
+  grep -q 'int val = 0;' "${tree}/drivers/synth/example.c" || {
+    echo "FAIL: synthetic patch did not apply for synth-src@${ref}" >&2
+    cat "${tree}/drivers/synth/example.c" >&2
+    exit 1
+  }
+done
 
-# Reject path: tree without matching hunk
-mkdir -p "${tmp}/ks2/arch/arm64/kvm"
-echo '/* empty */' >"${tmp}/ks2/arch/arm64/kvm/sys_regs.c"
-if KERNEL_SOURCE=pa-gr SOURCE_REF=vauxite KERNEL_DIR="${tmp}/ks2" \
+# Reject path: tree without matching hunk must fail hard
+mkdir -p "${tmp}/ks-bad/drivers/synth"
+echo '/* empty */' >"${tmp}/ks-bad/drivers/synth/example.c"
+if CONFIG_JSON="${synth_config}" KERNEL_SOURCE=synth-src SOURCE_REF=main \
+  KERNEL_DIR="${tmp}/ks-bad" \
   bash scripts/apply-kernel-source-patches.sh >/dev/null 2>&1; then
   echo "FAIL: mismatched tree should reject patch" >&2
   exit 1

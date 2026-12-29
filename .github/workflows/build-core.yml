@@ -2,10 +2,6 @@ name: Reusable Marble Kernel Build
 
 on:
   workflow_call:
-    outputs:
-      flash_artifact_name:
-        description: Uploaded flash artifact name
-        value: ${{ jobs.build.outputs.flash_artifact_name }}
     inputs:
       kernel_source:
         required: true
@@ -28,8 +24,9 @@ on:
         required: true
         type: string
       susfs_kernel_branch:
-        required: true
+        required: false
         type: string
+        default: gki-android12-5.10
       susfs_ref:
         required: false
         type: string
@@ -63,19 +60,66 @@ on:
         required: false
         type: boolean
         default: true
+      cache_mode:
+        required: false
+        type: string
+        default: seed
+      cache_backend:
+        required: false
+        type: string
+        default: ghcr-oras
+      ccache_compress:
+        required: false
+        type: boolean
+        default: false
+      allow_in_tree_ksu_conflicts:
+        required: false
+        type: boolean
+        default: false
+      prefetched_refs_json:
+        required: false
+        type: string
+        default: ""
+      susfs_bundle_artifact:
+        required: false
+        type: string
+        default: ""
+      env_container_image:
+        required: false
+        type: string
+        default: ""
+      source_date_epoch:
+        required: false
+        type: string
+        default: ""
+      kbuild_build_timestamp:
+        required: false
+        type: string
+        default: ""
+      finasu_cert_size:
+        required: false
+        type: string
+        default: ""
+      finasu_cert_hash:
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    container: ${{ fromJSON(inputs.env_container_image == '' && 'null' || format('{{"image":"{0}"}}', inputs.env_container_image)) }}
     timeout-minutes: 120
+    # Security isolation: build only gets read-only repo + package pull rights.
+    # GHCR pushes run in the isolated save-cache job; OIDC attestations run in matrix finalize.
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+      packages: read
     outputs:
-      flash_artifact_name: ${{ steps.artifact-name.outputs.name }}
+      ccache_oci_tag: ${{ steps.cache-context.outputs.ccache_oci_tag }}
+      thinlto_oci_tag: ${{ steps.cache-context.outputs.thinlto_oci_tag }}
+      cache_bundle_artifact: ${{ steps.pack-cache.outputs.artifact_name }}
     env:
-      GH_TOKEN: ${{ github.token }}
       KERNEL_SOURCE: ${{ inputs.kernel_source }}
       SOURCE_REF: ${{ inputs.source_ref }}
       MANAGER: ${{ inputs.manager }}
@@ -89,6 +133,7 @@ jobs:
       KERNEL_DIR: kernel-source
       CCACHE_DIR: /home/runner/.ccache
       USE_CCACHE: ${{ inputs.enable_ccache }}
+      ENABLE_CCACHE_COMPRESS: ${{ inputs.ccache_compress }}
       TOOLCHAIN: ${{ inputs.toolchain }}
       LTO: ${{ inputs.lto }}
       ANDROID_CLANG_BIN: ${{ github.workspace }}/android-clang/clang-r416183b/bin
@@ -100,146 +145,500 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate builder policy
-        if: ${{ inputs.run_policy_tests }}
+      - name: Resolve & validate config
+        id: cfg
+        env:
+          RUN_POLICY_TESTS: ${{ inputs.run_policy_tests }}
+          CACHE_BACKEND: ${{ inputs.cache_backend }}
+          CACHE_MODE: ${{ inputs.cache_mode }}
+          ALLOW_IN_TREE_KSU_CONFLICTS: ${{ inputs.allow_in_tree_ksu_conflicts }}
         run: |
-          for test_script in tests/test-*.sh; do
-            env -u SOURCE_REPO -u SOURCE_REF -u KERNEL_SOURCE -u MANAGER -u MANAGER_REF -u ENABLE_SUSFS \
-              -u SUSFS_VERSION -u SUSFS_KERNEL_BRANCH -u SUSFS_REF -u SUSFS_EXPECTED_VERSION \
-              bash "${test_script}"
-          done
-
-      - name: Resolve kernel source preset
-        id: kernel-source
-        run: bash scripts/resolve-kernel-source.sh
-
-      - name: Resolve toolchain
-        run: bash scripts/resolve-toolchain.sh
-
-      - name: Validate inputs
-        run: bash scripts/validate-inputs.sh
+          set -euo pipefail
+          # Validate raw caller inputs before resolve-kernel-source.sh writes to GITHUB_ENV/GITHUB_OUTPUT.
+          if [[ -n "${SOURCE_REF:-}" ]]; then
+            if [[ "${SOURCE_REF}" == *$'\n'* || "${SOURCE_REF}" == *$'\r'* || "${SOURCE_REF}" == -* || ! "${SOURCE_REF}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+              echo "::error::SOURCE_REF contains invalid characters: ${SOURCE_REF}"
+              exit 1
+            fi
+          fi
+          case "${CACHE_BACKEND}" in
+            gha|ghcr-oras) ;;
+            *)
+              echo "::error::CACHE_BACKEND must be gha or ghcr-oras, got ${CACHE_BACKEND}"
+              exit 1
+              ;;
+          esac
+          case "${CACHE_MODE}" in
+            seed|restore-only|none) ;;
+            *)
+              echo "::error::CACHE_MODE must be seed, restore-only, or none, got ${CACHE_MODE}"
+              exit 1
+              ;;
+          esac
+          if [[ "${RUN_POLICY_TESTS}" == "true" ]]; then
+            for test_script in tests/test-*.sh; do
+              env -u SOURCE_REPO -u SOURCE_REF -u KERNEL_SOURCE -u MANAGER -u MANAGER_REF -u ENABLE_SUSFS \
+                -u SUSFS_VERSION -u SUSFS_KERNEL_BRANCH -u SUSFS_REF -u SUSFS_EXPECTED_VERSION \
+                bash "${test_script}"
+            done
+          fi
+          bash scripts/resolve-kernel-source.sh
+          # GITHUB_ENV is only loaded for subsequent steps, so export resolved values here
+          # before running resolve-toolchain.sh and validate-inputs.sh in the same step.
+          set -a
+          # shellcheck disable=SC1091
+          source release/kernel-source.env
+          set +a
+          resolved_toolchain="$(bash scripts/resolve-toolchain.sh | awk -F= '/^TOOLCHAIN=/{print $2; exit}')"
+          if [[ -z "${resolved_toolchain}" ]]; then
+            echo "::error::resolve-toolchain.sh did not output TOOLCHAIN="
+            exit 1
+          fi
+          export TOOLCHAIN="${resolved_toolchain}"
+          echo "Resolved TOOLCHAIN=${TOOLCHAIN}"
+          bash scripts/validate-inputs.sh
+          # shellcheck disable=SC1091
+          source config/marble.env
+          echo "anykernel3_ref=${ANYKERNEL3_REF}" >> "$GITHUB_OUTPUT"
 
       - name: Checkout kernel source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: ${{ steps.kernel-source.outputs.source_repo }}
-          ref: ${{ steps.kernel-source.outputs.source_ref }}
-          path: kernel-source
-          fetch-depth: 1
-          persist-credentials: false
-
-      # Optional preset-scoped overlays (e.g. pa-gr/vauxite Clang 22). No-op for other sources.
-      - name: Apply kernel source-local patches
-        run: bash scripts/apply-kernel-source-patches.sh
-
-      - name: Check runner disk space
-        id: disk-space
+        env:
+          SOURCE_REPO: ${{ steps.cfg.outputs.source_repo }}
+          SOURCE_REF: ${{ steps.cfg.outputs.source_ref }}
         run: |
+          set -euo pipefail
+          if [[ ! "${SOURCE_REPO}" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "::error::Invalid SOURCE_REPO format: ${SOURCE_REPO}"
+            exit 1
+          fi
+          if [[ -z "${SOURCE_REF}" || "${SOURCE_REF}" == -* || ! "${SOURCE_REF}" =~ ^[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::Invalid SOURCE_REF format: ${SOURCE_REF}"
+            exit 1
+          fi
+          repo_url="https://github.com/${SOURCE_REPO}.git"
+          # shellcheck disable=SC1091
+          source scripts/lib/git-common.sh
+
+          # Fast path: resolve exact commit SHA and download GitHub CDN tarball (skips git pack negotiation).
+          resolved_commit=""
+          if [[ "${SOURCE_REF}" =~ ^[0-9a-f]{40}$ ]]; then
+            resolved_commit="${SOURCE_REF}"
+          else
+            resolved_pair="$(resolve_commit_and_tag "${repo_url}" "${SOURCE_REF}" 2>/dev/null || true)"
+            resolved_commit="${resolved_pair%%|*}"
+          fi
+
+          if [[ "${resolved_commit}" =~ ^[0-9a-f]{40}$ ]]; then
+            tarball_url="https://codeload.github.com/${SOURCE_REPO}/tar.gz/${resolved_commit}"
+            for attempt in 1 2; do
+              rm -rf kernel-source
+              mkdir -p kernel-source
+              if curl --fail --location --silent --show-error --max-time 300 --speed-limit 1000 --speed-time 60 "${tarball_url}" \
+                | tar -xz --strip-components=1 -C kernel-source; then
+                printf '%s\n' "${resolved_commit}" > kernel-source/.marble-source-commit
+                echo "SOURCE_COMMIT=${resolved_commit}" >> "$GITHUB_ENV"
+                echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} (${resolved_commit:0:7}) via codeload tarball on attempt ${attempt}"
+                exit 0
+              fi
+              echo "::warning::Codeload tarball attempt ${attempt} failed for ${SOURCE_REPO}@${resolved_commit:0:7}; retrying..."
+              sleep $(( attempt * 3 ))
+            done
+          fi
+
+          # Fallback: shallow git fetch with low-speed abort and retries.
+          export GIT_TERMINAL_PROMPT=0
+          export GIT_HTTP_LOW_SPEED_LIMIT=1000
+          export GIT_HTTP_LOW_SPEED_TIME=60
+          for attempt in 1 2 3; do
+            rm -rf kernel-source
+            mkdir -p kernel-source
+            if git -C kernel-source init -q \
+              && git -C kernel-source remote add origin "${repo_url}" \
+              && timeout 300 git -C kernel-source fetch --no-tags --prune --no-recurse-submodules --depth=1 origin "${SOURCE_REF}" \
+              && git -C kernel-source checkout -q --detach --force FETCH_HEAD; then
+              head_commit="$(git -C kernel-source rev-parse HEAD)"
+              printf '%s\n' "${head_commit}" > kernel-source/.marble-source-commit
+              echo "SOURCE_COMMIT=${head_commit}" >> "$GITHUB_ENV"
+              echo "Checked out ${SOURCE_REPO}@${SOURCE_REF} (${head_commit:0:7}) via git fetch on attempt ${attempt}"
+              exit 0
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to fetch ${SOURCE_REPO}@${SOURCE_REF} after ${attempt} attempts"
+              exit 1
+            fi
+            backoff=$(( attempt * 5 ))
+            echo "::warning::Kernel source fetch attempt ${attempt} failed; retrying in ${backoff}s..."
+            sleep "${backoff}"
+          done
+
+      # Optional preset-scoped overlays. No-op for sources without source_patches.
+      - name: Apply source patches, resolve refs & compute cache keys
+        id: cache-context
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFETCHED_REFS_JSON: ${{ inputs.prefetched_refs_json }}
+          SUSFS_KEEP_CHECKOUT: "true"
+          SUSFS_CHECKOUT_DIR: ${{ runner.temp }}/susfs4ksu
+        run: |
+          set -euo pipefail
+          bash scripts/apply-kernel-source-patches.sh
+          bash scripts/resolve-refs.sh
+
+          if [[ "${USE_CCACHE}" != "true" && "${LTO:-thin}" != "thin" ]]; then
+            exit 0
+          fi
+
+          # shellcheck disable=SC1091
+          source config/marble.env
+          # shellcheck disable=SC1091
+          source release/resolved-refs.env
+          toolchain_id="${TOOLCHAIN}"
+          lto_mode="${LTO:-thin}"
+          source_repo_slug="$(printf '%s' "${SOURCE_REPO:-unknown}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
+          [[ -n "${source_repo_slug}" ]] || source_repo_slug="unknown"
+
+          defconfig_hash="$(
+            python3 - "${KERNEL_SOURCE:-}" <<'PY'
+          import hashlib, json, pathlib, sys
+          ks = sys.argv[1]
+          sources = json.loads(pathlib.Path("config/kernel-sources.json").read_text(encoding="utf-8"))
+          entry = dict(sources.get(ks, {}))
+          for ignored in ("display", "notes", "rom_support", "author", "default_ref", "repo", "in_tree_ksu"):
+              entry.pop(ignored, None)
+          sp = entry.get("source_patches") or {}
+          patch_dir = sp.get("dir", "")
+          entry["source_patches_enabled"] = bool(sp.get("enabled") and patch_dir)
+          entry.pop("source_patches", None)
+          h = hashlib.sha256()
+          h.update(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8"))
+          if entry["source_patches_enabled"]:
+              p = pathlib.Path(patch_dir)
+              if p.is_dir():
+                  for f in sorted(x for x in p.rglob("*") if x.is_file()):
+                      h.update(f.as_posix().encode("utf-8"))
+                      h.update(f.read_bytes())
+          print(h.hexdigest()[:16])
+          PY
+          )"
+
+          manager_hash="$(
+            python3 - "${MANAGER:-none}" <<'PY'
+          import hashlib, json, pathlib, sys
+          mgr = sys.argv[1]
+          managers = json.loads(pathlib.Path("config/managers.json").read_text(encoding="utf-8"))
+          entry = dict(managers.get(mgr, {}))
+          for ignored in ("display", "notes", "status"):
+              entry.pop(ignored, None)
+          print(hashlib.sha256(json.dumps(entry, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()[:16])
+          PY
+          )"
+
+          patch_dir="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')).get(sys.argv[1],{}).get('source_patches',{}); print(p.get('dir','') if p.get('enabled') else '')" "${KERNEL_SOURCE:-}")"
+          config_hash="$(
+            {
+              sha256sum scripts/build-kernel.sh config/marble.env scripts/resolve-kernel-source.sh scripts/apply-kernel-source-patches.sh
+              if [[ -n "${patch_dir}" && -d "${patch_dir}" ]]; then
+                find "${patch_dir}" -type f -print0 | sort -z | xargs -0 -r sha256sum
+              fi
+              printf 'defconfig=%s manager=%s\n' "${defconfig_hash}" "${manager_hash}"
+            } | sha256sum | cut -d' ' -f1
+          )"
+
+          # GHA cache keys (v5 ccache / v2 ThinLTO)
+          base="marble-builder-ccache-v5-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-lto${lto_mode}"
+          repo_prefix="${base}-${source_repo_slug}-${defconfig_hash}"
+          source_prefix="${repo_prefix}-${source_commit}"
+          manager_prefix="${source_prefix}-${MANAGER}"
+          key="${manager_prefix}-${manager_commit:-none}-${susfs_commit:-none}-${BUILD_SCOPE}-${config_hash}"
+
+          thinlto_prefix="marble-builder-thinlto-v2-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${source_repo_slug}-${defconfig_hash}-lto${lto_mode}"
+          thinlto_key="${thinlto_prefix}-${source_commit}-${MANAGER}-${manager_commit:-none}-${susfs_commit:-none}-${BUILD_SCOPE}"
+
+          # Stable GHCR OCI tags per kernel_source+ref+defconfig+toolchain+lto (<=120 chars).
+          default_ref="$(python3 -c "import json,sys; print(json.load(open('config/kernel-sources.json',encoding='utf-8')).get(sys.argv[1],{}).get('default_ref',''))" "${KERNEL_SOURCE:-}")"
+          ccache_oci_tag="$(
+            CACHE_KIND="ccache" \
+              TOOLCHAIN_ID="${toolchain_id}" \
+              LTO_MODE="${lto_mode}" \
+              KERNEL_SOURCE="${KERNEL_SOURCE:-}" \
+              SOURCE_REPO_SLUG="${source_repo_slug}" \
+              SOURCE_REF="${SOURCE_REF:-}" \
+              DEFAULT_REF="${default_ref}" \
+              DEFCONFIG_HASH="${defconfig_hash}" \
+              bash scripts/oci-cache.sh tag
+          )"
+          thinlto_oci_tag="$(
+            CACHE_KIND="thinlto" \
+              TOOLCHAIN_ID="${toolchain_id}" \
+              LTO_MODE="${lto_mode}" \
+              KERNEL_SOURCE="${KERNEL_SOURCE:-}" \
+              SOURCE_REPO_SLUG="${source_repo_slug}" \
+              SOURCE_REF="${SOURCE_REF:-}" \
+              DEFAULT_REF="${default_ref}" \
+              DEFCONFIG_HASH="${defconfig_hash}" \
+              bash scripts/oci-cache.sh tag
+          )"
+
+          {
+            echo "key=${key}"
+            echo "base=${base}"
+            echo "repo_prefix=${repo_prefix}"
+            echo "source_prefix=${source_prefix}"
+            echo "manager_prefix=${manager_prefix}"
+            echo "lto_mode=${lto_mode}"
+            echo "thinlto_key=${thinlto_key}"
+            echo "thinlto_prefix=${thinlto_prefix}"
+            echo "ccache_oci_tag=${ccache_oci_tag}"
+            echo "ccache_oci_fallback_tag="
+            echo "thinlto_oci_tag=${thinlto_oci_tag}"
+            echo "thinlto_oci_fallback_tag="
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download shared SUSFS bundle
+        if: ${{ inputs.enable_susfs && inputs.susfs_bundle_artifact != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.susfs_bundle_artifact }}
+          path: ${{ runner.temp }}/susfs-bundle
+
+      - name: Prepare build environment
+        id: prep
+        env:
+          CACHE_BACKEND: ${{ inputs.cache_backend }}
+          HAS_SUSFS_BUNDLE: ${{ inputs.enable_susfs && inputs.susfs_bundle_artifact != '' }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source config/marble.env
+
+          if [[ "${HAS_SUSFS_BUNDLE}" == "true" ]]; then
+            branch_bundle="${RUNNER_TEMP}/susfs-bundle/susfs4ksu-bundle-${SUSFS_KERNEL_BRANCH:-gki-android12-5.10}.tar.gz"
+            legacy_bundle="${RUNNER_TEMP}/susfs-bundle/susfs4ksu-bundle.tar.gz"
+            if [[ -s "${branch_bundle}" ]]; then
+              bundle_archive="${branch_bundle}"
+            else
+              bundle_archive="${legacy_bundle}"
+            fi
+            susfs_dest="${RUNNER_TEMP}/susfs4ksu"
+            if [[ ! -s "${bundle_archive}" ]]; then
+              echo "::error::Missing downloaded SUSFS bundle: ${bundle_archive}"
+              exit 1
+            fi
+            rm -rf "${susfs_dest}"
+            mkdir -p "${susfs_dest}"
+            tar -xzf "${bundle_archive}" -C "${susfs_dest}"
+            if [[ -d "${susfs_dest}/kernel_patches" ]]; then
+              echo "SUSFS_DIR=${susfs_dest}" >> "$GITHUB_ENV"
+            elif [[ -d "${susfs_dest}/susfs4ksu/kernel_patches" ]]; then
+              echo "SUSFS_DIR=${susfs_dest}/susfs4ksu" >> "$GITHUB_ENV"
+            else
+              echo "::error::Extracted SUSFS bundle does not contain kernel_patches/"
+              exit 1
+            fi
+          fi
+
+          # Disk guard runs synchronously before parallel swap/apt/toolchain fetches.
+          prebaked_env="false"
+          if [[ -f /etc/marble-env-image && -x /opt/marble-toolchain/bin/clang ]]; then
+            prebaked_env="true"
+            echo "Detected pre-baked marble-env container (/etc/marble-env-image)"
+            cat /etc/marble-env-image || true
+            mkdir -p "${CCACHE_DIR}" /home/runner/.cache/thinlto
+          fi
+          echo "prebaked_env=${prebaked_env}" >> "$GITHUB_OUTPUT"
+
           available_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
           echo "available_gib=${available_gib}" >> "$GITHUB_OUTPUT"
-          # Wild-style: always free hosted SDKs for kernel builds so LTO + ccache have room.
-          # More aggressive messaging when free space is already low.
-          if (( available_gib < 40 )) || [[ "${{ inputs.lto }}" != "none" ]]; then
-            echo "Freeing hosted-runner SDKs (free=${available_gib} GiB, lto=${{ inputs.lto }})"
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-              /usr/local/share/boost /usr/share/swift || true
-          else
-            echo "${available_gib} GiB free and LTO=none; light cleanup only"
-            sudo rm -rf /usr/share/dotnet /opt/ghc || true
+          if [[ "${prebaked_env}" != "true" ]]; then
+            if (( available_gib < 35 )); then
+              echo "Freeing hosted-runner SDKs (free=${available_gib} GiB, lto=${LTO:-thin})"
+              sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                /usr/local/share/boost /usr/share/swift || true
+            else
+              echo "${available_gib} GiB free; skipping unnecessary SDK cleanup"
+            fi
           fi
           df -h /
 
-      - name: Setup swap for LTO
-        if: ${{ inputs.lto != 'none' }}
-        uses: pierotofy/set-swap-space@49819abfb41bd9b44fb781159c033dba90353a7c # v1.0
-        with:
-          swap-size-gb: 16
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            bc bison build-essential ccache cpio curl flex git jq kmod libelf-dev \
-            libncurses-dev libssl-dev lld llvm clang file python3 python-is-python3 \
-            rsync unzip zip zstd
-
-      - name: Restore Android kernel clang
-        if: ${{ env.TOOLCHAIN == 'android-r416183b' }}
-        id: android-clang-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: android-clang
-          key: marble-builder-clang-v3-${{ runner.os }}-${{ runner.arch }}-clang-r416183b-6e3223f
-
-      - name: Fetch pinned Android kernel clang
-        if: ${{ env.TOOLCHAIN == 'android-r416183b' }}
-        run: |
-          source config/marble.env
-          if [[ -x "${ANDROID_CLANG_BIN}/clang" ]]; then
-            "${ANDROID_CLANG_BIN}/clang" --version
-            exit 0
-          fi
-          toolchain_repo="${RUNNER_TEMP}/android-clang-repo"
-          for attempt in 1 2 3; do
-            rm -rf "${toolchain_repo}"
-            if git clone --filter=blob:none --no-checkout --depth=1 \
-              --branch "${ANDROID_CLANG_REF}" "${ANDROID_CLANG_REPO}" "${toolchain_repo}"; then
-              break
+          # Setup swap for LTO (explicit /swapfile; avoids /dev/zram0 breakage on AWS runners).
+          setup_swap() {
+            local swap_file="/swapfile"
+            local swap_size_gib=16
+            local mem_total_gib avail_gib
+            mem_total_gib="$(awk '/MemTotal:/ {printf "%d", $2/1048576}' /proc/meminfo 2>/dev/null || echo 0)"
+            if [[ "${LTO:-thin}" != "full" ]] && (( mem_total_gib >= 14 )); then
+              echo "Skipping ${swap_size_gib}G /swapfile setup: LTO=${LTO:-thin}, MemTotal=${mem_total_gib} GiB (live peak RSS ~4.5 GiB)"
+              free -h
+              swapon --show || true
+              return 0
             fi
-            if (( attempt == 3 )); then
-              echo "::error::Failed to fetch Android Clang repository after ${attempt} attempts"
+            avail_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
+            if (( avail_gib < swap_size_gib + 15 )); then
+              echo "::error::Insufficient disk space for ${swap_size_gib}G swapfile (available: ${avail_gib} GiB, need >= $((swap_size_gib + 15)) GiB)"
+              return 1
+            fi
+            echo "Memory and swap (before):"
+            free -h
+            swapon --show || true
+            if swapon --show=NAME --noheadings | grep -Fxq "${swap_file}"; then
+              sudo swapoff "${swap_file}"
+            fi
+            sudo rm -f "${swap_file}"
+            if ! sudo fallocate -l "${swap_size_gib}G" "${swap_file}"; then
+              echo "fallocate failed on ${swap_file}; falling back to dd"
+              sudo rm -f "${swap_file}"
+              sudo dd if=/dev/zero of="${swap_file}" bs=1M count="$((swap_size_gib * 1024))" status=none
+            fi
+            sudo chmod 600 "${swap_file}"
+            sudo mkswap "${swap_file}"
+            sudo swapon "${swap_file}"
+            echo "Memory and swap (after):"
+            free -h
+            swapon --show
+          }
+
+          install_apt_deps() {
+            local attempt
+            for attempt in 1 2 3; do
+              if sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+                bc bison build-essential ccache cpio curl flex git jq kmod libelf-dev \
+                libncurses-dev libssl-dev libxml2 file python3 python-is-python3 \
+                rsync time unzip zip zstd; then
+                return 0
+              fi
+              if (( attempt == 3 )); then
+                echo "::error::Failed to install build dependencies after ${attempt} attempts"
+                return 1
+              fi
+              sleep $((attempt * 10))
+            done
+          }
+
+          fetch_toolchain() {
+            case "${TOOLCHAIN}" in
+              android-r416183b)
+                if [[ -x "${ANDROID_CLANG_BIN}/clang" ]]; then
+                  "${ANDROID_CLANG_BIN}/clang" --version
+                  return 0
+                fi
+                local toolchain_repo="${RUNNER_TEMP}/android-clang-repo"
+                local attempt
+                for attempt in 1 2 3; do
+                  rm -rf "${toolchain_repo}"
+                  if git clone --filter=blob:none --no-checkout --depth=1 \
+                    --branch "${ANDROID_CLANG_REF}" "${ANDROID_CLANG_REPO}" "${toolchain_repo}"; then
+                    break
+                  fi
+                  if (( attempt == 3 )); then
+                    echo "::error::Failed to fetch Android Clang repository after ${attempt} attempts"
+                    return 1
+                  fi
+                  sleep $((attempt * 10))
+                done
+                local actual_commit
+                actual_commit="$(git -C "${toolchain_repo}" rev-parse HEAD)"
+                if [[ "${actual_commit}" != "${ANDROID_CLANG_REF_COMMIT}" ]]; then
+                  echo "::error::Android Clang ref moved: expected ${ANDROID_CLANG_REF_COMMIT}, got ${actual_commit}"
+                  return 1
+                fi
+                git -C "${toolchain_repo}" sparse-checkout set "${ANDROID_CLANG_VERSION}"
+                git -C "${toolchain_repo}" checkout -q --detach "${actual_commit}"
+                mkdir -p android-clang
+                rm -rf "android-clang/${ANDROID_CLANG_VERSION}"
+                mv "${toolchain_repo}/${ANDROID_CLANG_VERSION}" android-clang/
+                rm -rf "${toolchain_repo}"
+                test -x "${ANDROID_CLANG_BIN}/clang"
+                "${ANDROID_CLANG_BIN}/clang" --version
+                ;;
+              llvm-22.1.8)
+                if [[ -x "${LLVM_22_1_8_BIN}/clang" && -x "${LLVM_22_1_8_BIN}/ld.lld" ]]; then
+                  "${LLVM_22_1_8_BIN}/clang" --version
+                  "${LLVM_22_1_8_BIN}/ld.lld" --version
+                  return 0
+                fi
+                local archive="${RUNNER_TEMP}/llvm-22.1.8-x86_64.tar.xz"
+                curl --fail --location --retry 3 --retry-delay 10 \
+                  --output "${archive}" "${LLVM_22_1_8_URL}"
+                echo "${LLVM_22_1_8_SHA256}  ${archive}" | sha256sum -c -
+                rm -rf llvm-22.1.8
+                mkdir -p llvm-22.1.8
+                tar -xJf "${archive}" -C llvm-22.1.8 --strip-components=1
+                rm -f "${archive}"
+                test -x "${LLVM_22_1_8_BIN}/clang"
+                test -x "${LLVM_22_1_8_BIN}/ld.lld"
+                "${LLVM_22_1_8_BIN}/clang" --version
+                "${LLVM_22_1_8_BIN}/ld.lld" --version
+                ;;
+              *)
+                echo "::error::Unsupported toolchain: ${TOOLCHAIN}"
+                return 1
+                ;;
+            esac
+          }
+
+          fetch_oras() {
+            local bin_dir="${RUNNER_TEMP}/oras-bin"
+            ORAS_VERSION="${ORAS_VERSION}" \
+              ORAS_URL="${ORAS_URL}" \
+              ORAS_SHA256="${ORAS_SHA256}" \
+              ORAS_INSTALL_DIR="${bin_dir}" \
+              bash scripts/install-oras.sh
+            echo "${bin_dir}" >> "$GITHUB_PATH"
+            "${bin_dir}/oras" version
+          }
+
+          pids=()
+          names=()
+          logs=()
+          start_task() {
+            local name="$1"
+            local log="${RUNNER_TEMP}/prep-${name}.log"
+            shift
+            ("$@") > "${log}" 2>&1 &
+            pids+=("$!")
+            names+=("${name}")
+            logs+=("${log}")
+          }
+
+          if [[ "${prebaked_env}" == "true" ]]; then
+            echo "Skipping swap/apt/toolchain/ORAS installs in pre-baked marble-env container"
+            if [[ -n "${ANYKERNEL3_DIR:-}" && -d "${ANYKERNEL3_DIR}/.git" ]]; then
+              echo "Using pre-baked AnyKernel3 at ${ANYKERNEL3_DIR}"
+            fi
+            if [[ "${CACHE_BACKEND}" == "ghcr-oras" && ( "${USE_CCACHE}" == "true" || "${LTO:-thin}" == "thin" ) ]]; then
+              oras version
+            fi
+          else
+            if [[ "${LTO:-thin}" != "none" ]]; then
+              start_task "swap" setup_swap
+            fi
+            start_task "apt-deps" install_apt_deps
+            start_task "toolchain" fetch_toolchain
+            if [[ "${CACHE_BACKEND}" == "ghcr-oras" && ( "${USE_CCACHE}" == "true" || "${LTO:-thin}" == "thin" ) ]]; then
+              start_task "oras" fetch_oras
+            fi
+
+            failed=0
+            for i in "${!pids[@]}"; do
+              task_rc=0
+              wait "${pids[$i]}" || task_rc=$?
+              echo "::group::Prepare: ${names[$i]} (exit ${task_rc})"
+              cat "${logs[$i]}" || true
+              echo "::endgroup::"
+              if (( task_rc != 0 )); then
+                echo "::error::Prepare task '${names[$i]}' failed with exit code ${task_rc}"
+                failed=1
+              fi
+            done
+            if (( failed != 0 )); then
               exit 1
             fi
-            sleep $((attempt * 10))
-          done
-          actual_commit="$(git -C "${toolchain_repo}" rev-parse HEAD)"
-          if [[ "${actual_commit}" != "${ANDROID_CLANG_REF_COMMIT}" ]]; then
-            echo "::error::Android Clang ref moved: expected ${ANDROID_CLANG_REF_COMMIT}, got ${actual_commit}"
-            exit 1
-          fi
-          git -C "${toolchain_repo}" sparse-checkout set "${ANDROID_CLANG_VERSION}"
-          git -C "${toolchain_repo}" checkout -q --detach "${actual_commit}"
-          mkdir -p android-clang
-          rm -rf "android-clang/${ANDROID_CLANG_VERSION}"
-          mv "${toolchain_repo}/${ANDROID_CLANG_VERSION}" android-clang/
-          rm -rf "${toolchain_repo}"
-          test -x "${ANDROID_CLANG_BIN}/clang"
-          "${ANDROID_CLANG_BIN}/clang" --version
-
-      - name: Restore LLVM 22.1.8
-        if: ${{ env.TOOLCHAIN == 'llvm-22.1.8' }}
-        id: llvm-2218-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: llvm-22.1.8
-          key: marble-builder-llvm-v1-${{ runner.os }}-${{ runner.arch }}-22.1.8-df0e1ecf
-
-      - name: Fetch LLVM 22.1.8
-        if: ${{ env.TOOLCHAIN == 'llvm-22.1.8' }}
-        run: |
-          source config/marble.env
-          if [[ -x "${LLVM_22_1_8_BIN}/clang" ]]; then
-            "${LLVM_22_1_8_BIN}/clang" --version
-            exit 0
           fi
 
-          archive="${RUNNER_TEMP}/LLVM-22.1.8-Linux-X64.tar.xz"
-          curl --fail --location --retry 3 --retry-delay 10 \
-            --output "${archive}" "${LLVM_22_1_8_URL}"
-          echo "${LLVM_22_1_8_SHA256}  ${archive}" | sha256sum -c -
-
-          rm -rf llvm-22.1.8
-          mkdir -p llvm-22.1.8
-          tar -xJf "${archive}" -C llvm-22.1.8 --strip-components=1
-          test -x "${LLVM_22_1_8_BIN}/clang"
-          "${LLVM_22_1_8_BIN}/clang" --version
-
-      - name: Select active toolchain
-        run: |
-          source config/marble.env
           case "${TOOLCHAIN}" in
             android-r416183b)
               active_bin="${ANDROID_CLANG_BIN}"
+              [[ "${prebaked_env}" == "true" ]] && active_bin="/opt/marble-toolchain/bin"
               active_id="${TOOLCHAIN}"
               active_version="${ANDROID_CLANG_VERSION}"
               active_commit="${ANDROID_CLANG_REF_COMMIT}"
@@ -247,6 +646,7 @@ jobs:
               ;;
             llvm-22.1.8)
               active_bin="${LLVM_22_1_8_BIN}"
+              [[ "${prebaked_env}" == "true" ]] && active_bin="/opt/marble-toolchain/bin"
               active_id="${TOOLCHAIN}"
               active_version="LLVM 22.1.8"
               active_commit=""
@@ -264,105 +664,291 @@ jobs:
             echo "ACTIVE_TOOLCHAIN_VERSION=${active_version}"
             echo "ACTIVE_TOOLCHAIN_COMMIT=${active_commit}"
             echo "ACTIVE_TOOLCHAIN_DIGEST=${active_digest}"
-          } >> "${GITHUB_ENV}"
+          } >> "$GITHUB_ENV"
           "${active_bin}/clang" --version
 
-      - name: Resolve refs
-        run: bash scripts/resolve-refs.sh
+      - name: Restore AnyKernel3 cache
+        id: ak3-cache
+        if: ${{ steps.prep.outputs.prebaked_env != 'true' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/.cache/marble-ak3
+          key: marble-ak3-v1-${{ steps.cfg.outputs.anykernel3_ref }}
 
-      - name: Generate ccache key
-        id: cache-context
-        # Also run for thin LTO so ThinLTO Actions cache keys exist when ccache is disabled.
-        if: ${{ inputs.enable_ccache || inputs.lto == 'thin' }}
+      - name: Restore object caches (GHCR ORAS)
+        id: oci-restore
+        if: ${{ inputs.cache_backend == 'ghcr-oras' && (inputs.enable_ccache || inputs.lto == 'thin') }}
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          REPO: ${{ github.repository }}
+          CCACHE_OCI_TAG: ${{ steps.cache-context.outputs.ccache_oci_tag }}
+          CCACHE_OCI_FALLBACK_TAG: ${{ steps.cache-context.outputs.ccache_oci_fallback_tag }}
+          THINLTO_OCI_TAG: ${{ steps.cache-context.outputs.thinlto_oci_tag }}
+          THINLTO_OCI_FALLBACK_TAG: ${{ steps.cache-context.outputs.thinlto_oci_fallback_tag }}
         run: |
-          source config/marble.env
-          source release/resolved-refs.env
-          # Word splitting on the find output is intentional: every patch file has
-          # to reach sha256sum as its own argument.
-          # shellcheck disable=SC2046
-          config_hash="$(sha256sum scripts/build-kernel.sh config/marble.env config/managers.json \
-            config/susfs-refs.json config/kernel-sources.json scripts/resolve-kernel-source.sh \
-            scripts/apply-kernel-source-patches.sh \
-            $(find patches/kernel-sources -type f 2>/dev/null | sort || true) \
-            | sha256sum | cut -d' ' -f1)"
-          toolchain_id="${ACTIVE_TOOLCHAIN_ID:-${TOOLCHAIN}}"
-          lto_mode="${LTO:-thin}"
-          kernel_id="${KERNEL_SOURCE:-unknown}"
-          # v4: richer restore-keys (toolchain+lto, then kernel, then source, then manager).
-          base="marble-builder-ccache-v4-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-lto${lto_mode}"
-          kernel_prefix="${base}-${kernel_id}"
-          source_prefix="${kernel_prefix}-${source_commit}"
-          manager_prefix="${source_prefix}-${MANAGER}"
-          key="${manager_prefix}-${manager_commit:-none}-${susfs_commit:-none}-${BUILD_SCOPE}-${config_hash}"
+          set -euo pipefail
+          cache_image="ghcr.io/${REPO,,}/marble-cache"
+          ccache_hit="false"
+          ccache_tier="miss"
+          thinlto_hit="false"
+          thinlto_tier="miss"
+
+          if printf '%s' "${GHCR_TOKEN}" | oras login ghcr.io -u "${GHCR_USER}" --password-stdin; then
+            trap 'oras logout ghcr.io >/dev/null 2>&1 || true' EXIT
+          else
+            echo "::warning::ORAS login to ghcr.io failed; continuing with anonymous restore attempts."
+          fi
+
+          ccache_pid=""
+          thinlto_pid=""
+          ccache_out="${RUNNER_TEMP}/oci-ccache.out"
+          thinlto_out="${RUNNER_TEMP}/oci-thinlto.out"
+          ccache_log="${RUNNER_TEMP}/oci-ccache.log"
+          thinlto_log="${RUNNER_TEMP}/oci-thinlto.log"
+
+          if [[ "${USE_CCACHE}" == "true" ]]; then
+            : > "${ccache_out}"
+            (
+              GITHUB_OUTPUT="${ccache_out}" \
+                SKIP_LOGIN="true" \
+                CACHE_IMAGE="${cache_image}" \
+                CACHE_TAG="${CCACHE_OCI_TAG}" \
+                CACHE_FALLBACK_TAG="${CCACHE_OCI_FALLBACK_TAG}" \
+                CACHE_DIR_PATH="${CCACHE_DIR}" \
+                SOURCE_URL="${SOURCE_URL}" \
+                bash scripts/oci-cache.sh restore
+            ) > "${ccache_log}" 2>&1 &
+            ccache_pid="$!"
+          fi
+
+          if [[ "${LTO:-thin}" == "thin" ]]; then
+            : > "${thinlto_out}"
+            (
+              GITHUB_OUTPUT="${thinlto_out}" \
+                SKIP_LOGIN="true" \
+                CACHE_IMAGE="${cache_image}" \
+                CACHE_TAG="${THINLTO_OCI_TAG}" \
+                CACHE_FALLBACK_TAG="${THINLTO_OCI_FALLBACK_TAG}" \
+                CACHE_DIR_PATH="/home/runner/.cache/thinlto" \
+                SOURCE_URL="${SOURCE_URL}" \
+                bash scripts/oci-cache.sh restore
+            ) > "${thinlto_log}" 2>&1 &
+            thinlto_pid="$!"
+          fi
+
+          if [[ -n "${ccache_pid}" ]]; then
+            wait "${ccache_pid}" || true
+            echo "::group::OCI restore: ccache"
+            cat "${ccache_log}" || true
+            echo "::endgroup::"
+            ccache_hit="$(awk -F= '$1=="cache_hit"{v=$2} END{print (v!=""?v:"false")}' "${ccache_out}")"
+            ccache_tier="$(awk -F= '$1=="cache_restore_tier"{v=$2} END{print (v!=""?v:"miss")}' "${ccache_out}")"
+          fi
+
+          if [[ -n "${thinlto_pid}" ]]; then
+            wait "${thinlto_pid}" || true
+            echo "::group::OCI restore: ThinLTO"
+            cat "${thinlto_log}" || true
+            echo "::endgroup::"
+            thinlto_hit="$(awk -F= '$1=="cache_hit"{v=$2} END{print (v!=""?v:"false")}' "${thinlto_out}")"
+            thinlto_tier="$(awk -F= '$1=="cache_restore_tier"{v=$2} END{print (v!=""?v:"miss")}' "${thinlto_out}")"
+          fi
+
+          all_caches_exact_hit="true"
+          if [[ "${USE_CCACHE}" != "true" && "${LTO:-thin}" != "thin" ]]; then
+            all_caches_exact_hit="false"
+          fi
+          if [[ "${USE_CCACHE}" == "true" && "${ccache_hit}" != "true" ]]; then
+            all_caches_exact_hit="false"
+          fi
+          if [[ "${LTO:-thin}" == "thin" && "${thinlto_hit}" != "true" ]]; then
+            all_caches_exact_hit="false"
+          fi
+
           {
-            echo "key=${key}"
-            echo "base=${base}"
-            echo "kernel_prefix=${kernel_prefix}"
-            echo "source_prefix=${source_prefix}"
-            echo "manager_prefix=${manager_prefix}"
-            echo "lto_mode=${lto_mode}"
-            echo "thinlto_key=marble-builder-thinlto-v1-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${kernel_id}-${source_commit}-lto${lto_mode}"
-            echo "thinlto_prefix=marble-builder-thinlto-v1-${RUNNER_OS}-${RUNNER_ARCH}-${toolchain_id}-${kernel_id}-lto${lto_mode}"
+            echo "ccache_hit=${ccache_hit}"
+            echo "ccache_restore_tier=${ccache_tier}"
+            echo "thinlto_hit=${thinlto_hit}"
+            echo "thinlto_restore_tier=${thinlto_tier}"
+            echo "all_caches_exact_hit=${all_caches_exact_hit}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Restore ccache
+      - name: Restore ccache (GHA)
         id: ccache-restore
-        if: ${{ inputs.enable_ccache }}
+        if: ${{ inputs.cache_backend == 'gha' && inputs.enable_ccache }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: ${{ steps.cache-context.outputs.key }}
+          key: ${{ inputs.cache_mode == 'restore-only' && steps.cache-context.outputs.source_prefix || steps.cache-context.outputs.key }}
           restore-keys: |
-            ${{ steps.cache-context.outputs.manager_prefix }}-
+            ${{ inputs.cache_mode == 'restore-only' && format('{0}-', steps.cache-context.outputs.source_prefix) || format('{0}-', steps.cache-context.outputs.manager_prefix) }}
             ${{ steps.cache-context.outputs.source_prefix }}-
-            ${{ steps.cache-context.outputs.kernel_prefix }}-
+            ${{ steps.cache-context.outputs.repo_prefix }}-
             ${{ steps.cache-context.outputs.base }}-
 
-      - name: Restore ThinLTO cache
+      - name: Restore ThinLTO cache (GHA)
         id: thinlto-restore
-        if: ${{ inputs.lto == 'thin' }}
+        if: ${{ inputs.cache_backend == 'gha' && inputs.lto == 'thin' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/thinlto
-          key: ${{ steps.cache-context.outputs.thinlto_key }}
+          key: ${{ inputs.cache_mode == 'restore-only' && steps.cache-context.outputs.thinlto_prefix || steps.cache-context.outputs.thinlto_key }}
           restore-keys: |
             ${{ steps.cache-context.outputs.thinlto_prefix }}-
 
-      - name: Apply manager
-        run: bash scripts/patch-manager.sh
-
-      - name: Read manager version
-        run: bash scripts/read-manager-version.sh
-
-      - name: Apply SUSFS
-        run: bash scripts/apply-susfs.sh
+      - name: Prepare manager & SUSFS
+        env:
+          FINASU_CERT_SIZE: ${{ inputs.finasu_cert_size }}
+          FINASU_CERT_HASH: ${{ inputs.finasu_cert_hash }}
+          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ALLOW_IN_TREE_KSU_CONFLICTS: ${{ inputs.allow_in_tree_ksu_conflicts }}
+        run: |
+          set -euo pipefail
+          bash scripts/patch-manager.sh
+          bash scripts/read-manager-version.sh
+          bash scripts/apply-susfs.sh
 
       - name: Build kernel
-        run: bash scripts/build-kernel.sh
-
-      - name: Read manager build metadata
-        run: bash scripts/read-manager-build-metadata.sh
-
-      - name: Package AnyKernel3 zip
-        run: bash scripts/package-anykernel.sh
-
-      - name: Copy metadata into release
+        id: build-step
+        env:
+          SOURCE_DATE_EPOCH: ${{ inputs.source_date_epoch }}
+          KBUILD_BUILD_TIMESTAMP: ${{ inputs.kbuild_build_timestamp }}
         run: |
+          set -euo pipefail
+          thinlto_dir="/home/runner/.cache/thinlto"
+          thinlto_nonempty="false"
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+            thinlto_nonempty="true"
+          fi
+          echo "thinlto_nonempty=${thinlto_nonempty}" >> "$GITHUB_OUTPUT"
+
+          bash scripts/build-kernel.sh
+
+          thinlto_save_nonempty="false"
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+            thinlto_save_nonempty="true"
+          fi
+          echo "thinlto_save_nonempty=${thinlto_save_nonempty}" >> "$GITHUB_OUTPUT"
+
+      - name: Package, audit & summarize
+        id: pkg
+        env:
+          CACHE_MODE: ${{ inputs.cache_mode }}
+          CACHE_BACKEND: ${{ inputs.cache_backend }}
+          PUBLISH_STEP_SUMMARY: ${{ inputs.publish_step_summary }}
+          ARTIFACT_LABEL: ${{ inputs.artifact_label }}
+          DISK_AVAIL_GIB: ${{ steps.prep.outputs.available_gib }}
+          CCACHE_GHA_KEY: ${{ steps.cache-context.outputs.key }}
+          THINLTO_GHA_KEY: ${{ steps.cache-context.outputs.thinlto_key }}
+          CCACHE_OCI_TAG: ${{ steps.cache-context.outputs.ccache_oci_tag }}
+          THINLTO_OCI_TAG: ${{ steps.cache-context.outputs.thinlto_oci_tag }}
+          OCI_CCACHE_HIT: ${{ steps.oci-restore.outputs.ccache_hit }}
+          OCI_CCACHE_TIER: ${{ steps.oci-restore.outputs.ccache_restore_tier }}
+          OCI_THINLTO_HIT: ${{ steps.oci-restore.outputs.thinlto_hit }}
+          OCI_THINLTO_TIER: ${{ steps.oci-restore.outputs.thinlto_restore_tier }}
+          GHA_CCACHE_HIT: ${{ steps.ccache-restore.outputs.cache-hit }}
+          GHA_CCACHE_MATCHED_KEY: ${{ steps.ccache-restore.outputs.cache-matched-key }}
+          GHA_THINLTO_HIT: ${{ steps.thinlto-restore.outputs.cache-hit }}
+          GHA_THINLTO_MATCHED_KEY: ${{ steps.thinlto-restore.outputs.cache-matched-key }}
+          THINLTO_NONEMPTY: ${{ steps.build-step.outputs.thinlto_nonempty }}
+        run: |
+          set -euo pipefail
+          # Preserve preset defconfig fields before sourcing config/marble.env defaults.
+          active_defconfig_mode="${DEFCONFIG_MODE:-}"
+          active_defconfig="${DEFCONFIG:-}"
+          active_base_defconfig="${BASE_DEFCONFIG:-}"
+          # shellcheck disable=SC1091
+          source config/marble.env
+
+          ak3_dir="/home/runner/.cache/marble-ak3"
+          if [[ ! -d "${ak3_dir}/.git" ]] || [[ "$(git -C "${ak3_dir}" rev-parse HEAD 2>/dev/null || true)" != "${ANYKERNEL3_REF}" ]]; then
+            rm -rf "${ak3_dir}"
+            mkdir -p "${ak3_dir}"
+            git init -q "${ak3_dir}"
+            git -C "${ak3_dir}" remote add origin "${ANYKERNEL3_REPO}"
+            git -C "${ak3_dir}" fetch --depth=1 origin "${ANYKERNEL3_REF}"
+            git -C "${ak3_dir}" checkout -q --detach FETCH_HEAD
+          fi
+          export ANYKERNEL3_DIR="${ak3_dir}"
+
+          # Read manager build metadata and package AnyKernel3 ZIP
+          bash scripts/read-manager-build-metadata.sh
+          bash scripts/package-anykernel.sh
+
           cp release/resolved-refs.env kernel-source/release/resolved-refs.env
+
+          if [[ "${CACHE_BACKEND}" == "ghcr-oras" ]]; then
+            ccache_key="${CCACHE_OCI_TAG}"
+            ccache_hit="${OCI_CCACHE_HIT:-false}"
+            thinlto_key="${THINLTO_OCI_TAG}"
+            thinlto_hit="${OCI_THINLTO_HIT:-false}"
+            if [[ "${USE_CCACHE}" != "true" && "${LTO:-thin}" != "thin" ]]; then
+              cache_restore_tier="disabled"
+            elif [[ "${USE_CCACHE}" == "true" ]]; then
+              cache_restore_tier="${OCI_CCACHE_TIER:-miss}"
+            else
+              cache_restore_tier="${OCI_THINLTO_TIER:-miss}"
+            fi
+          else
+            ccache_key="${CCACHE_GHA_KEY}"
+            ccache_hit="${GHA_CCACHE_HIT:-false}"
+            thinlto_key="${THINLTO_GHA_KEY}"
+            thinlto_hit="${GHA_THINLTO_HIT:-false}"
+            if [[ "${USE_CCACHE}" != "true" && "${LTO:-thin}" != "thin" ]]; then
+              cache_restore_tier="disabled"
+            elif [[ "${USE_CCACHE}" == "true" ]]; then
+              if [[ "${GHA_CCACHE_HIT:-false}" == "true" ]]; then
+                cache_restore_tier="exact"
+              elif [[ -n "${GHA_CCACHE_MATCHED_KEY:-}" ]]; then
+                cache_restore_tier="fallback"
+              else
+                cache_restore_tier="miss"
+              fi
+            else
+              if [[ "${GHA_THINLTO_HIT:-false}" == "true" ]]; then
+                cache_restore_tier="exact"
+              elif [[ -n "${GHA_THINLTO_MATCHED_KEY:-}" ]]; then
+                cache_restore_tier="fallback"
+              else
+                cache_restore_tier="miss"
+              fi
+            fi
+          fi
+
+          if [[ "${thinlto_hit}" == "true" && "${THINLTO_NONEMPTY:-false}" == "true" ]]; then
+            thinlto_cache_hit="true"
+          else
+            thinlto_cache_hit="false"
+          fi
+
+          all_caches_exact_hit="true"
+          if [[ "${USE_CCACHE}" != "true" && "${LTO:-thin}" != "thin" ]]; then
+            all_caches_exact_hit="false"
+          fi
+          if [[ "${USE_CCACHE}" == "true" && "${ccache_hit}" != "true" ]]; then
+            all_caches_exact_hit="false"
+          fi
+          if [[ "${LTO:-thin}" == "thin" && "${thinlto_cache_hit}" != "true" ]]; then
+            all_caches_exact_hit="false"
+          fi
+
           {
             echo "kernel_source=${KERNEL_SOURCE}"
             echo "kernel_source_display=${KERNEL_SOURCE_DISPLAY:-}"
             echo "kernel_source_author=${KERNEL_SOURCE_AUTHOR:-}"
+            echo "kernel_base=${KERNEL_BASE:-}"
             echo "rom_family=${ROM_FAMILY:-}"
             echo "rom_support=${ROM_SUPPORT:-}"
             echo "supported_rom_label=${SUPPORTED_ROM_LABEL:-}"
-            echo "defconfig_mode=${DEFCONFIG_MODE:-}"
-            echo "defconfig=${DEFCONFIG:-}"
-            echo "base_defconfig=${BASE_DEFCONFIG:-}"
+            echo "defconfig_mode=${active_defconfig_mode}"
+            echo "defconfig=${active_defconfig}"
+            echo "base_defconfig=${active_base_defconfig}"
             echo "config_fragments=${CONFIG_FRAGMENTS:-}"
             echo "source_repo=${SOURCE_REPO}"
             echo "source_ref=${SOURCE_REF}"
-            echo "source_commit=$(git -C kernel-source rev-parse HEAD)"
+            echo "source_commit=${SOURCE_COMMIT:-$(git -C kernel-source rev-parse HEAD 2>/dev/null || echo unknown)}"
             echo "workflow_run=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             echo "runner_image_os=${ImageOS:-unknown}"
             echo "runner_image_version=${ImageVersion:-unknown}"
@@ -371,6 +957,9 @@ jobs:
             echo "toolchain=${TOOLCHAIN}"
             echo "toolchain_digest=${ACTIVE_TOOLCHAIN_DIGEST}"
             echo "lto=${LTO:-thin}"
+            echo "cache_backend=${CACHE_BACKEND}"
+            echo "cache_mode=${CACHE_MODE}"
+            echo "cache_restore_tier=${cache_restore_tier}"
             echo "package_family=${PACKAGE_FAMILY:-}"
             echo "quality_channel=${QUALITY_CHANNEL:-experimental}"
             if [[ "${KERNEL_SOURCE:-melt}" == "melt" ]]; then
@@ -378,40 +967,44 @@ jobs:
             else
               echo "quality_label=los-experimental"
             fi
-            echo "ccache_key=${{ steps.cache-context.outputs.key }}"
-            echo "ccache_hit=${{ steps.ccache-restore.outputs.cache-hit || 'false' }}"
-            echo "thinlto_cache_key=${{ steps.cache-context.outputs.thinlto_key }}"
-            echo "thinlto_cache_hit=${{ steps.thinlto-restore.outputs.cache-hit || 'false' }}"
-            echo "disk_available_before_build_gib=${{ steps.disk-space.outputs.available_gib }}"
-            cat kernel-source/release/resolved-refs.env
+            echo "ccache_key=${ccache_key}"
+            echo "ccache_hit=${ccache_hit}"
+            echo "thinlto_cache_key=${thinlto_key}"
+            echo "thinlto_cache_hit=${thinlto_cache_hit}"
+            echo "disk_available_before_build_gib=${DISK_AVAIL_GIB}"
+            echo "runner_nproc=$(nproc)"
+            echo "runner_mem_total_gib=$(awk '/MemTotal:/ {printf "%.1f", $2/1048576}' /proc/meminfo 2>/dev/null || echo unknown)"
+            echo "runner_swap_gib=$(awk '/SwapTotal:/ {printf "%.1f", $2/1048576}' /proc/meminfo 2>/dev/null || echo unknown)"
+            if [[ -f kernel-source/release/build-metrics.env ]]; then
+              cat kernel-source/release/build-metrics.env
+            fi
+            grep -v '^source_commit=' kernel-source/release/resolved-refs.env || true
           } > kernel-source/release/build-info.txt
 
-      - name: Write build-info JSON
-        run: bash scripts/write-build-info-json.sh
-
-      - name: Audit flashable zip
-        run: bash scripts/audit-flashable-zip.sh
-
-      - name: Generate build summary
-        run: |
+          # Write build-info JSON, audit ZIP, and generate summary
+          bash scripts/write-build-info-json.sh
+          (
+            if [[ -f kernel-source/release/build-metrics.env ]]; then
+              # shellcheck disable=SC1091
+              source kernel-source/release/build-metrics.env
+            fi
+            ccache_size="$(du -sh "${CCACHE_DIR}" 2>/dev/null | cut -f1 || echo n/a)"
+            echo "Telemetry: jobs=${jobs_used:-unknown} peak_rss_mb=${peak_rss_mb:-unknown} thinlto_files=${thinlto_cache_files:-0} thinlto_bytes=${thinlto_cache_bytes:-0} ccache_size=${ccache_size:-n/a}"
+          )
+          bash scripts/audit-flashable-zip.sh
           bash scripts/generate-build-summary.sh
-          if [[ "${{ inputs.publish_step_summary }}" == "true" ]]; then
+          if [[ "${PUBLISH_STEP_SUMMARY}" == "true" ]]; then
             cat kernel-source/release/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: Set artifact name
-        id: artifact-name
-        run: echo "name=marble-flash-${{ inputs.artifact_label }}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
-
-      - name: Generate artifact attestation
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: kernel-source/release/*.zip
+          echo "name=marble-flash-${ARTIFACT_LABEL}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "all_caches_exact_hit=${all_caches_exact_hit}" >> "$GITHUB_OUTPUT"
 
       - name: Upload flashable artifact
+        id: upload-flash
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ steps.artifact-name.outputs.name }}
+          name: ${{ steps.pkg.outputs.name }}
+          overwrite: true
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
@@ -422,23 +1015,272 @@ jobs:
             kernel-source/release/build-info.json
             kernel-source/release/summary.md
             kernel-source/release/zip-audit.txt
+            kernel-source/release/fragment-check.txt
             kernel-source/release/ccache-stats.txt
             kernel-source/release/zip-name.env
+            kernel-source/release/dtbs.tar.gz
+            kernel-source/release/modules.tar.gz
 
-      # Object caches: save even when the build fails (e.g. 90% compile then OOM),
-      # so the next run can reuse partial work. Never save on cancel. Exact GHA
-      # keys are immutable — only save when this run did not restore an exact hit.
-      # Product artifacts (ZIP/release) stay success-only above.
-      - name: Save ccache
-        if: ${{ always() && inputs.enable_ccache && !cancelled() && steps.ccache-restore.outputs.cache-hit != 'true' }}
+      - name: Record artifact metadata
+        if: ${{ steps.upload-flash.outcome == 'success' }}
+        env:
+          ARTIFACT_NAME: ${{ steps.pkg.outputs.name }}
+          ARTIFACT_URL: ${{ steps.upload-flash.outputs.artifact-url }}
+          ARTIFACT_DIGEST: ${{ steps.upload-flash.outputs.artifact-digest }}
+        run: |
+          {
+            echo "### Uploaded artifact"
+            echo "- Name: \`${ARTIFACT_NAME}\`"
+            if [[ -n "${ARTIFACT_URL}" ]]; then
+              echo "- URL: ${ARTIFACT_URL}"
+            fi
+            if [[ -n "${ARTIFACT_DIGEST}" ]]; then
+              echo "- Digest: \`${ARTIFACT_DIGEST}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Collect before Pack cache bundle deletes kernel-source/out.
+      - name: Collect failure diagnostics
+        if: ${{ failure() }}
+        run: |
+          set -euo pipefail
+          diag_dir="build-diagnostics"
+          rm -rf "${diag_dir}"
+          mkdir -p "${diag_dir}"
+
+          for pair in \
+            "kernel-source/release/build.log:build.log" \
+            "kernel-source/release/fragment-check.txt:fragment-check.txt" \
+            "kernel-source/release/ccache-stats.txt:ccache-stats.txt" \
+            "kernel-source/out/.config:built.config"
+          do
+            src="${pair%%:*}"
+            dst="${pair#*:}"
+            if [[ -f "${src}" ]]; then
+              cp -f "${src}" "${diag_dir}/${dst}"
+            fi
+          done
+
+          df -h > "${diag_dir}/df.txt" 2>&1 || true
+
+          if [[ -d kernel-source && -f scripts/marble.py ]]; then
+            while IFS= read -r rej_rel; do
+              rej_rel="${rej_rel%$'\r'}"
+              [[ -n "${rej_rel}" ]] || continue
+              case "${rej_rel}" in
+                /*|*".."*) continue ;;
+                kernel-source/*)
+                  src_rej="${rej_rel}"
+                  rel_dst="${rej_rel#kernel-source/}"
+                  ;;
+                *)
+                  src_rej="kernel-source/${rej_rel}"
+                  rel_dst="${rej_rel}"
+                  ;;
+              esac
+              if [[ -f "${src_rej}" ]]; then
+                mkdir -p "${diag_dir}/rej/$(dirname "${rel_dst}")"
+                cp -f "${src_rej}" "${diag_dir}/rej/${rel_dst}"
+              fi
+              orig_rel="${rel_dst%.rej}"
+              src_orig="kernel-source/${orig_rel}"
+              if [[ "${orig_rel}" != "${rel_dst}" && -f "${src_orig}" ]]; then
+                mkdir -p "${diag_dir}/rej/$(dirname "${orig_rel}")"
+                cp -f "${src_orig}" "${diag_dir}/rej/${orig_rel}"
+              fi
+            done < <(python3 scripts/marble.py list-untracked-rej kernel-source 2>/dev/null || true)
+          fi
+
+      - name: Upload failure diagnostics
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marble-diag-${{ inputs.artifact_label }}-r${{ github.run_number }}
+          overwrite: true
+          path: build-diagnostics/
+          retention-days: 14
+          if-no-files-found: warn
+
+      # Object caches: save even when the build fails (e.g. partial compile then OOM),
+      # never on cancel. Exact GHA keys are immutable so only save when no exact hit occurred.
+      - name: Save ccache (GHA)
+        if: ${{ always() && !cancelled() && inputs.cache_backend == 'gha' && inputs.enable_ccache && inputs.cache_mode == 'seed' && steps.cache-context.outputs.key != '' && steps.ccache-restore.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.CCACHE_DIR }}
           key: ${{ steps.cache-context.outputs.key }}
 
-      - name: Save ThinLTO cache
-        if: ${{ always() && inputs.lto == 'thin' && !cancelled() && steps.thinlto-restore.outputs.cache-hit != 'true' }}
+      - name: Save ThinLTO cache (GHA)
+        if: ${{ always() && !cancelled() && inputs.cache_backend == 'gha' && inputs.lto == 'thin' && inputs.cache_mode == 'seed' && steps.cache-context.outputs.thinlto_key != '' && steps.thinlto-restore.outputs.cache-hit != 'true' && steps.build-step.outputs.thinlto_save_nonempty == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/thinlto
           key: ${{ steps.cache-context.outputs.thinlto_key }}
+
+      - name: Pack cache bundle (GHCR seed)
+        id: pack-cache
+        if: ${{ always() && !cancelled() && inputs.cache_backend == 'ghcr-oras' && inputs.cache_mode == 'seed' && (inputs.enable_ccache || inputs.lto == 'thin') && !(steps.build-step.outcome == 'success' && steps.oci-restore.outputs.all_caches_exact_hit == 'true' && (steps.pkg.outcome != 'success' || steps.pkg.outputs.all_caches_exact_hit == 'true')) }}
+        env:
+          ARTIFACT_LABEL: ${{ inputs.artifact_label }}
+        run: |
+          set -euo pipefail
+          # Free kernel build output before packing caches (packaging & upload already finished).
+          rm -rf kernel-source/out
+          bundle_dir="${RUNNER_TEMP}/cache-bundle"
+          rm -rf "${bundle_dir}"
+          mkdir -p "${bundle_dir}"
+          has_bundle="false"
+
+          if [[ "${USE_CCACHE}" == "true" && -d "${CCACHE_DIR}" ]] && find "${CCACHE_DIR}" -type f -print -quit | grep -q .; then
+            CACHE_DIR_PATH="${CCACHE_DIR}" \
+              ARCHIVE_OUT="${bundle_dir}/ccache.tar.zst" \
+              bash scripts/oci-cache.sh pack
+            if [[ -s "${bundle_dir}/ccache.tar.zst" ]]; then
+              has_bundle="true"
+            fi
+          fi
+
+          thinlto_dir="/home/runner/.cache/thinlto"
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+            CACHE_DIR_PATH="${thinlto_dir}" \
+              ARCHIVE_OUT="${bundle_dir}/thinlto.tar.zst" \
+              bash scripts/oci-cache.sh pack
+            if [[ -s "${bundle_dir}/thinlto.tar.zst" ]]; then
+              has_bundle="true"
+            fi
+          fi
+
+          echo "has_bundle=${has_bundle}" >> "$GITHUB_OUTPUT"
+          if [[ "${has_bundle}" == "true" ]]; then
+            echo "artifact_name=marble-cache-bundle-${ARTIFACT_LABEL}-r${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+          else
+            echo "artifact_name=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload cache bundle (GHCR seed)
+        if: ${{ always() && !cancelled() && steps.pack-cache.outputs.has_bundle == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pack-cache.outputs.artifact_name }}
+          overwrite: true
+          path: ${{ runner.temp }}/cache-bundle/*.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: warn
+
+  save-cache:
+    name: Save GHCR object caches
+    # Isolated writer job: only this job holds packages: write to push packed seed caches to GHCR.
+    needs: build
+    if: ${{ always() && !cancelled() && inputs.cache_mode == 'seed' && inputs.cache_backend == 'ghcr-oras' && (inputs.enable_ccache || inputs.lto == 'thin') && needs.build.outputs.cache_bundle_artifact != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+      packages: write
+    steps:
+      - name: Checkout builder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download cache bundle
+        id: download-bundle
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: marble-cache-bundle-${{ inputs.artifact_label }}-r${{ github.run_number }}
+          path: ${{ runner.temp }}/cache-bundle
+
+      - name: Warn on cache bundle download failure
+        if: ${{ steps.download-bundle.outcome == 'failure' }}
+        env:
+          ARTIFACT_LABEL: ${{ inputs.artifact_label }}
+        run: echo "::warning::Failed to download cache bundle marble-cache-bundle-${ARTIFACT_LABEL}-r${GITHUB_RUN_NUMBER}; skipping GHCR cache push."
+
+      - name: Push packed caches to GHCR
+        if: ${{ steps.download-bundle.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          GHCR_USER: ${{ github.actor }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          CACHE_BUNDLE_ARTIFACT: ${{ needs.build.outputs.cache_bundle_artifact }}
+          SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+          CCACHE_OCI_TAG: ${{ needs.build.outputs.ccache_oci_tag }}
+          THINLTO_OCI_TAG: ${{ needs.build.outputs.thinlto_oci_tag }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC1091
+          source config/marble.env
+
+          bundle_dir="${RUNNER_TEMP}/cache-bundle"
+          if [[ ! -s "${bundle_dir}/ccache.tar.zst" && ! -s "${bundle_dir}/thinlto.tar.zst" ]]; then
+            echo "No packed cache archives found; skipping GHCR push"
+            exit 0
+          fi
+
+          bin_dir="${RUNNER_TEMP}/oras-bin"
+          if ! ORAS_VERSION="${ORAS_VERSION}" \
+            ORAS_URL="${ORAS_URL}" \
+            ORAS_SHA256="${ORAS_SHA256}" \
+            ORAS_INSTALL_DIR="${bin_dir}" \
+            bash scripts/install-oras.sh; then
+            echo "::warning::Failed to install ORAS; skipping GHCR cache push."
+            exit 1
+          fi
+          export PATH="${bin_dir}:${PATH}"
+
+          cache_image="ghcr.io/${REPO,,}/marble-cache"
+          if ! printf '%s' "${GHCR_TOKEN}" | oras login ghcr.io -u "${GHCR_USER}" --password-stdin; then
+            echo "::warning::ORAS login to ghcr.io failed; skipping GHCR cache push."
+            exit 1
+          fi
+          trap 'oras logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+          push_failed=0
+          if [[ -s "${bundle_dir}/ccache.tar.zst" && -n "${CCACHE_OCI_TAG}" ]]; then
+            if ! SKIP_LOGIN="true" \
+              CACHE_IMAGE="${cache_image}" \
+              CACHE_TAG="${CCACHE_OCI_TAG}" \
+              CACHE_FALLBACK_TAG="" \
+              ARCHIVE_OUT="${bundle_dir}/ccache.tar.zst" \
+              SOURCE_URL="${SOURCE_URL}" \
+              bash scripts/oci-cache.sh save; then
+              echo "::warning::Failed to push ccache archive to ${cache_image}:${CCACHE_OCI_TAG}."
+              push_failed=1
+            fi
+          fi
+
+          if [[ -s "${bundle_dir}/thinlto.tar.zst" && -n "${THINLTO_OCI_TAG}" ]]; then
+            if ! SKIP_LOGIN="true" \
+              CACHE_IMAGE="${cache_image}" \
+              CACHE_TAG="${THINLTO_OCI_TAG}" \
+              CACHE_FALLBACK_TAG="" \
+              ARCHIVE_OUT="${bundle_dir}/thinlto.tar.zst" \
+              SOURCE_URL="${SOURCE_URL}" \
+              bash scripts/oci-cache.sh save; then
+              echo "::warning::Failed to push ThinLTO archive to ${cache_image}:${THINLTO_OCI_TAG}."
+              push_failed=1
+            fi
+          fi
+
+          if (( push_failed == 0 )) && [[ -n "${CACHE_BUNDLE_ARTIFACT:-}" ]]; then
+            artifact_id="$(
+              gh api "repos/${REPO}/actions/runs/${RUN_ID}/artifacts?per_page=100" \
+                --jq ".artifacts[] | select(.name == \"${CACHE_BUNDLE_ARTIFACT}\" and .expired == false) | .id" \
+                2>/dev/null | head -n1 || true
+            )"
+            if [[ -n "${artifact_id}" ]]; then
+              if gh api -X DELETE "repos/${REPO}/actions/artifacts/${artifact_id}" >/dev/null 2>&1; then
+                echo "Deleted temporary cache bundle artifact ${CACHE_BUNDLE_ARTIFACT} (${artifact_id})"
+              else
+                echo "::warning::Failed to delete temporary cache bundle artifact ${CACHE_BUNDLE_ARTIFACT} (${artifact_id})."
+              fi
+            fi
+          fi
+
+          exit "${push_failed}"

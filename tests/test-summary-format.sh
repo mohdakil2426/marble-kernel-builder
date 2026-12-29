@@ -41,10 +41,12 @@ susfs_reported_version=v2.2.0
 susfs_url=https://gitlab.com/simonpunk/susfs4ksu/-/commit/4003ecf2d01c6d13fa8edf6c4f2607365738dc3d
 lto=thin
 toolchain=android-r416183b
+cache_backend=ghcr-oras
+cache_restore_tier=exact
 ccache_hit=false
 thinlto_cache_hit=false
-ccache_key=marble-builder-ccache-v4-test-key
-thinlto_cache_key=marble-builder-thinlto-v1-test-key
+ccache_key=marble-builder-ccache-v5-test-key
+thinlto_cache_key=marble-builder-thinlto-v2-test-key
 package_family=MELT
 quality_label=melt-stable-candidate
 INFO
@@ -87,7 +89,12 @@ required_patterns=(
   'melt-stable-candidate'
   '^## .*Cache$'
   'marble-ci-cache-start'
-  'Actions ccache hit'
+  'Cache backend'
+  'Restore tier'
+  'ccache hit'
+  'ThinLTO hit'
+  '`ghcr-oras`'
+  '`exact`'
   'GitHub Release notes'
   'ccache -s'
   '```text'
@@ -108,8 +115,18 @@ for pattern in "${required_patterns[@]}"; do
 done
 
 # Cache section must be stripable for release notes.
-stripped="$(bash -c 'source scripts/lib/summary-common.sh; summary_strip_cache_section "'"${summary}"'"')"
-if echo "${stripped}" | grep -Eq 'marble-ci-cache|Actions ccache hit'; then
+stripped="$(
+  python3 - "${summary}" <<'PY'
+import pathlib
+import sys
+
+sys.path.insert(0, "scripts")
+from marble_lib.common import strip_cache_section
+
+sys.stdout.write(strip_cache_section(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")))
+PY
+)"
+if echo "${stripped}" | grep -Eq 'marble-ci-cache|Cache backend|Restore tier|ccache hit|ThinLTO hit'; then
   echo "FAIL: stripped summary still contains CI cache section" >&2
   exit 1
 fi

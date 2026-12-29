@@ -1,5 +1,8 @@
 # Workflow Reliability CI Verification — 2026-06-23
 
+> [!NOTE]
+> Historical verification record from **2026-06-23**. Preserved intact below; it predates the upstream `SukiSU-Ultra` → `SukiSU-Nova` (`sukisu-nova`) and `ReSukiSU` → `BakaSU` (`bakasu`) rebrands and the SUSFS `v2.4.0` bump.
+
 Implementation commit: `865f9719a474555284d4165986a20ddb2bd4a71f`
 
 | Workflow | Run | Result |

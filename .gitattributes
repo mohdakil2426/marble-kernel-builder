@@ -1,5 +1,15 @@
-* text=auto
+* text=auto eol=lf
 *.sh text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
 *.env text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.patch text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.zip binary
+*.gz binary
+*.xz binary

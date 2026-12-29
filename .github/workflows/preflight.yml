@@ -17,6 +17,7 @@ concurrency:
 jobs:
   static-checks:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -27,13 +28,40 @@ jobs:
 
       - name: Install static check tools
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends shellcheck
-          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          echo "${HOME}/go/bin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          SHELLCHECK_VERSION="v0.12.0"
+          SHELLCHECK_SHA256="28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+          ACTIONLINT_VERSION="v1.7.12"
+          ACTIONLINT_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          bin_dir="${RUNNER_TEMP}/static-check-bin"
+          mkdir -p "${bin_dir}"
+
+          sc_archive="${RUNNER_TEMP}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o "${sc_archive}" \
+            "https://github.com/koalaman/shellcheck/releases/download/${SHELLCHECK_VERSION}/shellcheck-${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          echo "${SHELLCHECK_SHA256}  ${sc_archive}" | sha256sum -c -
+          tar -xJf "${sc_archive}" -C "${RUNNER_TEMP}"
+          install -m 0755 "${RUNNER_TEMP}/shellcheck-${SHELLCHECK_VERSION}/shellcheck" "${bin_dir}/shellcheck"
+
+          al_archive="${RUNNER_TEMP}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 --retry-delay 5 \
+            -o "${al_archive}" \
+            "https://github.com/rhysd/actionlint/releases/download/${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION#v}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${al_archive}" | sha256sum -c -
+          tar -xzf "${al_archive}" -C "${bin_dir}" actionlint
+          chmod 0755 "${bin_dir}/actionlint"
+
+          echo "${bin_dir}" >> "$GITHUB_PATH"
+          "${bin_dir}/shellcheck" --version
+          "${bin_dir}/actionlint" --version
 
       - name: Run shell syntax checks
-        run: bash -n scripts/*.sh scripts/lib/*.sh tests/*.sh
+        run: |
+          bash -n scripts/*.sh scripts/lib/*.sh tests/*.sh
+          if [[ -f scripts/marble.py ]]; then
+            python3 -m py_compile scripts/marble.py scripts/marble_lib/*.py
+          fi
 
       - name: Run shellcheck
         run: shellcheck -e SC1090,SC1091,SC2016,SC2153,SC2154 scripts/*.sh scripts/lib/*.sh tests/*.sh
@@ -41,8 +69,69 @@ jobs:
       - name: Run actionlint
         run: actionlint
 
+      - name: Validate embedded Python syntax in workflows
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast
+          import pathlib
+          import re
+          import sys
+          import textwrap
+
+          start_re = re.compile(r"python3\b[^\n]*<<-?\s*['\"]?PY['\"]?\s*$")
+          end_re = re.compile(r"^\s*PY\s*$")
+          checked = 0
+          failed = 0
+
+          for wf in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              lines = wf.read_text(encoding="utf-8").splitlines()
+              i = 0
+              while i < len(lines):
+                  if start_re.search(lines[i]):
+                      start_line = i + 1
+                      i += 1
+                      body = []
+                      while i < len(lines) and not end_re.match(lines[i]):
+                          body.append(lines[i])
+                          i += 1
+                      if i >= len(lines):
+                          print(f"::error file={wf},line={start_line}::Unterminated python3 heredoc", file=sys.stderr)
+                          failed += 1
+                          break
+                      source = textwrap.dedent("\n".join(body))
+                      checked += 1
+                      try:
+                          ast.parse(source, filename=f"{wf}:{start_line}")
+                      except SyntaxError as exc:
+                          err_line = start_line + (exc.lineno or 1)
+                          print(f"::error file={wf},line={err_line}::Python syntax error: {exc.msg}", file=sys.stderr)
+                          failed += 1
+                  i += 1
+
+          if checked == 0:
+              print("No embedded python3 heredocs found in .github/workflows/*.yml")
+          else:
+              print(f"Validated syntax of {checked} embedded python3 heredoc(s)")
+          if failed:
+              sys.exit(1)
+          PY
+
       - name: Run policy tests
-        run: bash tests/test-*.sh
+        run: |
+          set -euo pipefail
+          for test_script in tests/test-*.sh; do
+            echo "::group::${test_script}"
+            bash "${test_script}"
+            echo "::endgroup::"
+          done
+
+      - name: Run Python unit tests
+        run: |
+          set -euo pipefail
+          if find tests -maxdepth 1 -name 'test_*.py' -print -quit | grep -q .; then
+            python3 -m unittest discover -s tests -p 'test_*.py' -v
+          fi
 
       - name: Check whitespace
         run: git diff --check

@@ -9,10 +9,10 @@
     "rom_support": "Official Xiaomi stock HyperOS only",
     "defconfig_mode": "single",
     "defconfig": "marble_defconfig",
-    "notes": "Existing HyperOS-oriented Melt-based marble source. Default for stock HyperOS."
+    "notes": "Existing HyperOS-oriented Melt-based marble source (5.10.266). Default for stock HyperOS."
   },
-  "lineageos": {
-    "display": "LineageOS",
+  "lineageos-23.2": {
+    "display": "LineageOS (23.2)",
     "author": "LineageOS",
     "repo": "LineageOS/android_kernel_xiaomi_sm8450",
     "default_ref": "lineage-23.2",
@@ -28,7 +28,26 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble), lineage-23.2 branch (5.10.269). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+  },
+  "lineageos-24.0": {
+    "display": "LineageOS (24.0)",
+    "author": "LineageOS",
+    "repo": "LineageOS/android_kernel_xiaomi_sm8450",
+    "default_ref": "lineage-24.0",
+    "rom_label": "LineageOS",
+    "rom_family": "los",
+    "rom_support": "LineageOS and LOS-based custom ROMs only",
+    "defconfig_mode": "gki_fragments",
+    "base_defconfig": "gki_defconfig",
+    "config_fragments": [
+      "vendor/waipio_GKI.config",
+      "vendor/xiaomi_GKI.config",
+      "vendor/marble_GKI.config",
+      "vendor/debugfs.config"
+    ],
+    "recommended_toolchain": "llvm-22.1.8",
+    "notes": "Official LineageOS SM8450 kernel (Poco F5 / marble), lineage-24.0 branch (5.10.276). Custom LOS-based ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
   "evolution-x": {
     "display": "Evolution-X",
@@ -47,10 +66,31 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "Evolution-X device org SM8450 kernel for marble. Prefer clean branches without in-tree KSU. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "Evolution-X device org SM8450 kernel for marble (5.10.269). Prefer clean branches without in-tree KSU. Needs llvm-22.1.8 (armv9 flags)."
   },
-  "aosp-pablo": {
-    "display": "aosp-pablo",
+  "synkaeon-6.6": {
+    "display": "Synkaeon (6.6)",
+    "author": "Synkaeon",
+    "repo": "Synkaeon-Devices/kernel_xiaomi_sm8450",
+    "default_ref": "cnb-6.6",
+    "kernel_base": "android15-6.6",
+    "susfs_kernel_branch": "gki-android15-6.6",
+    "rom_label": "Synkaeon",
+    "rom_family": "los",
+    "rom_support": "Synkaeon / Evolution X (6.6) and compatible custom ROMs only",
+    "defconfig_mode": "gki_fragments",
+    "base_defconfig": "gki_defconfig",
+    "config_fragments": [
+      "vendor/waipio_perf.config",
+      "vendor/xiaomi_GKI.config",
+      "vendor/marble_GKI.config"
+    ],
+    "recommended_toolchain": "llvm-22.1.8",
+    "in_tree_ksu": true,
+    "notes": "Synkaeon-Devices (Evolution-X rebrand/fork) SM8450 kernel for marble, default branch cnb-6.6 (6.6.166, android15-6.6, CLANG_VERSION=r510928). Ships in-tree KernelSU-Next with KSU_MULTI_MANAGER=y (default y, no built-in SUSFS) — matrix builds run 'none' (built-in KSU-Next) unless ALLOW_IN_TREE_KSU_CONFLICTS=true. External manager overrides auto-select SUSFS branch gki-android15-6.6 (v2.4.0/latest) when enable_susfs=true. Needs llvm-22.1.8."
+  },
+  "aosp-pablo-16": {
+    "display": "aosp-pablo (16)",
     "author": "aosp-pablo",
     "repo": "aosp-pablo/android_kernel_xiaomi_sm8450",
     "default_ref": "16",
@@ -66,16 +106,16 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
+    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development), branch 16 (5.10.260). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   },
-  "pa-gr": {
-    "display": "pa-gr",
-    "author": "pa-gr",
-    "repo": "pa-gr/android_kernel_xiaomi_sm8450",
-    "default_ref": "vauxite",
-    "rom_label": "pa-gr",
+  "aosp-pablo-17": {
+    "display": "aosp-pablo (17)",
+    "author": "aosp-pablo",
+    "repo": "aosp-pablo/android_kernel_xiaomi_sm8450",
+    "default_ref": "17",
+    "rom_label": "aosp-pablo",
     "rom_family": "los",
-    "rom_support": "pa-gr / LOS-based custom ROMs only",
+    "rom_support": "aosp-pablo / LOS-based custom ROMs only",
     "defconfig_mode": "gki_fragments",
     "base_defconfig": "gki_defconfig",
     "config_fragments": [
@@ -85,12 +125,6 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
-    "notes": "pa-gr SM8450 marble kernel (default branch vauxite). GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr (remove when upstream fixed). vauxite may ship in-tree KernelSU — smoke-test manager apply.",
-    "source_patches": {
-      "enabled": true,
-      "dir": "patches/kernel-sources/pa-gr/vauxite",
-      "match_refs": ["vauxite"],
-      "notes": "Clang 22 -Wuninitialized-const-pointer on sys_regs.c. Disable or delete when pa-gr/vauxite includes equivalent fix."
-    }
+    "notes": "GitHub org aosp-pablo SM8450 kernel (Marble Development), default branch 17 (5.10.269). LOS-based custom ROMs only. Needs llvm-22.1.8 (armv9 flags)."
   }
 }

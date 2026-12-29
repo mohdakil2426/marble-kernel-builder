@@ -6,7 +6,7 @@ Workflow: **Build Marble Kernel**
 
 | Input | Value |
 |-------|--------|
-| `kernel_source` | `lineageos` |
+| `build_source_lineageos_branch` | `lineage-23.2` (5.10.269; all other `src.` checkboxes off; `build_source_aosp_pablo_branch` `none`) |
 | `toolchain` | `auto` (resolves to `llvm-22.1.8`) |
 | `lto` | `thin` |
 | `build_scope` | `image-only` |
@@ -17,8 +17,12 @@ Workflow: **Build Marble Kernel**
 **Expect:**
 
 - Green build job
-- ZIP name like `AK3_marble_LOS_lineageos_ksunext-..._susfs-v2.2.0_rN.zip`
+- ZIP name like `AK3_marble_LOS_lineageos-23.2_android12-5.10-269_ksunext-..._susfs-v2.2.0_rN.zip`
 - Text-only banner inside the ZIP with Family `LOS`
+
+**`lineage-24.0` branch:** select `build_source_lineageos_branch=lineage-24.0` (or `both` to build `lineage-23.2` too) to build branch `lineage-24.0` (5.10.276, same GKI fragments). **Expect ZIP:** `AK3_marble_LOS_lineageos-24.0_android12-5.10-276_ksunext-..._susfs-v2.2.0_rN.zip`.
+
+**`synkaeon-6.6` preset (`android15-6.6`):** select `build_source_synkaeon_6_6=true` and `build_none=true` (all other managers are skipped with a `::warning::` because `synkaeon-6.6` sets `"in_tree_ksu": true` — built-in KernelSU-Next with `KSU_MULTI_MANAGER=y`, no built-in SUSFS; `evolution-x` `cnb` @ `5.10.269` remains maintained separately). To override with an external manager, set `allow_in_tree_ksu_conflicts=true` (`scripts/patch-manager.sh` moves `drivers/kernelsu` aside to `drivers/kernelsu.intree` and verifies a valid symlink); `enable_susfs=true` with `susfs_version=v2.4.0` or `latest` auto-selects `gki-android15-6.6`. Uses `toolchain=auto` (`llvm-22.1.8`) and `vendor/waipio_perf.config`. **Expect ZIP:** `AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_rN.zip`, and `android15-6.6` in summary **Kernel Base**.
 
 Record run URL:
 
@@ -46,26 +50,3 @@ notes:
 ```
 
 Do **not** claim LOS product readiness until device boot is recorded.
-
-## pa-gr smoke (optional)
-
-| Input | Value |
-|-------|--------|
-| `kernel_source` | `pa-gr` |
-| default ref | `vauxite` (`source_ref` empty) |
-| `toolchain` | `auto` → `llvm-22.1.8` |
-| `lto` | `thin` first; `full` only as experiment (free-runner OOM risk) |
-| `build_kernelsu_next` | `true` |
-| `enable_susfs` | `true` |
-| other managers | `false` |
-
-**Expect ZIP:** `AK3_marble_LOS_pa-gr_ksunext-..._susfs-v2.2.0_rN.zip`
-
-**Risk:** `vauxite` may ship in-tree KernelSU (`KernelSU` submodule / `drivers/kernelsu`) — manager apply can fail or double-apply; treat first green/fail as CI signal only.
-
-```text
-run: (paste)
-date:
-result: pass | fail
-notes:
-```

@@ -1,5 +1,8 @@
 # Official Manager CI Verification
 
+> [!NOTE]
+> Historical verification record from **2026-06-22**. Preserved intact below; it predates the upstream `SukiSU-Ultra` → `SukiSU-Nova` (`sukisu-nova`) and `ReSukiSU` → `BakaSU` (`bakasu`) rebrands and the SUSFS `v2.4.0` bump.
+
 Verified on 2026-06-22 from builder commit `0a842ae`.
 
 ## Supported Matrix
@@ -34,7 +37,7 @@ The rejected official KernelSU-Next combinations do not have a Marble-compatible
 
 Every successful final zip contains 27 entries and includes `Image`, `anykernel.sh`, both `META-INF` installer files, `tools/ak3-core.sh`, `tools/magiskboot`, and `LICENSE`. Downloaded checksum files match the zip SHA256 values. Build summaries contain configuration, official manager app links, flashing instructions, bootloop recovery, artifacts, checksums, and credits.
 
-Final artifacts were downloaded and audited under `docs/builds/final-0a842ae`, `docs/builds/final-extra-0a842ae`, and `docs/builds/final-susfs-a686fc3` in the project workspace.
+Final artifacts were downloaded and audited under `docs/builds/final-0a842ae`, `docs/builds/final-extra-0a842ae`, and `docs/builds/final-susfs-a686fc3` in the original verification workspace (historical local references; these artifact directories are not checked into git).
 
 The final SUSFS-only matrix generated these flashable zips:
 
@@ -42,7 +45,7 @@ The final SUSFS-only matrix generated these flashable zips:
 - `AK3_Marble_android12-5.10_SukiSUUltra-builtin_b88403d_SuSFS-v2.2.0_4003ecf_20260622_r44.zip`
 - `AK3_Marble_android12-5.10_ReSukiSU-main_6838204_SuSFS-v2.2.0_4003ecf_20260622_r45.zip`
 
-After commit `8da4a3a`, the strict WildKernels-style summary template was verified by CI and downloaded under `docs/builds/final-susfs-8da4a3a` in the project workspace. These artifacts include the same generated summary for Actions summary and release notes, with unsupported upstream-only sections absent:
+After commit `8da4a3a`, the strict WildKernels-style summary template was verified by CI and downloaded under `docs/builds/final-susfs-8da4a3a` in the original verification workspace (historical local reference; not checked into git). These artifacts include the same generated summary for Actions summary and release notes, with unsupported upstream-only sections absent:
 
 - `AK3_Marble_android12-5.10_KSUNext-dev-susfs_5a8a604_SuSFS-v2.2.0_4003ecf_20260622_r46.zip`
 - `AK3_Marble_android12-5.10_SukiSUUltra-builtin_b88403d_SuSFS-v2.2.0_4003ecf_20260622_r47.zip`
