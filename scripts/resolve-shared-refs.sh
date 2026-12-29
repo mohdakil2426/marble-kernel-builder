@@ -12,6 +12,7 @@ UNIQUE_MANAGERS="${UNIQUE_MANAGERS:-}"
 HAS_SUSFS="${HAS_SUSFS:-false}"
 SUSFS_VERSION="${SUSFS_VERSION:-${SUSFS_VERSION_DEFAULT}}"
 SUSFS_KERNEL_BRANCH="${SUSFS_KERNEL_BRANCH:-${SUSFS_KERNEL_BRANCH_DEFAULT}}"
+SUSFS_KERNEL_BRANCHES="${SUSFS_KERNEL_BRANCHES:-}"
 SUSFS_REF="${SUSFS_REF:-}"
 SUSFS_EXPECTED_VERSION="${SUSFS_EXPECTED_VERSION:-}"
 OUT_JSON="${OUT_JSON:-release/prefetched-refs.json}"
@@ -27,7 +28,7 @@ cleanup_all() {
 }
 trap cleanup_all EXIT
 
-printf '{"managers":{}}\n' > "${tmp_json}"
+printf '{"managers":{},"susfs_by_branch":{}}\n' > "${tmp_json}"
 
 record_manager() {
   local key="$1"
@@ -96,66 +97,110 @@ for raw_mgr in "${raw_managers[@]}"; do
 done
 
 susfs_bundle_ready="false"
+susfs_bundle_branches=""
 if [[ "${HAS_SUSFS}" == "true" ]]; then
-  if [[ "${SUSFS_VERSION}" == "latest" ]]; then
-    susfs_effective_ref="${SUSFS_KERNEL_BRANCH}"
-  elif [[ "${SUSFS_VERSION}" == "custom" ]]; then
-    susfs_effective_ref="${SUSFS_REF}"
-  else
-    susfs_effective_ref="$(jq -r --arg branch "${SUSFS_KERNEL_BRANCH}" --arg version "${SUSFS_VERSION}" '.[$branch][$version].ref // empty' config/susfs-refs.json)"
-    if [[ -z "${susfs_effective_ref}" ]]; then
-      echo "::error::No SUSFS preset for ${SUSFS_KERNEL_BRANCH} ${SUSFS_VERSION}" >&2
-      exit 1
+  branch_csv="${SUSFS_KERNEL_BRANCHES:-${SUSFS_KERNEL_BRANCH}}"
+  declare -a branches=()
+  seen_branches=","
+  IFS=',' read -r -a raw_branches <<< "${branch_csv}"
+  for raw_branch in "${raw_branches[@]}"; do
+    branch="$(printf '%s' "${raw_branch}" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+    [[ -z "${branch}" ]] && continue
+    if [[ "${seen_branches}" == *",${branch},"* ]]; then
+      continue
     fi
+    seen_branches+="${branch},"
+    branches+=("${branch}")
+  done
+  if [[ "${#branches[@]}" -eq 0 ]]; then
+    branches=("${SUSFS_KERNEL_BRANCH}")
   fi
-
-  validate_git_ref "${susfs_effective_ref}" "SUSFS_REF"
-
-  checkout_dir="$(mktemp -d)"
-  clone_susfs_checkout "${SUSFS_REPO}" "${checkout_dir}" "${susfs_effective_ref}"
-  susfs_commit="$(git -C "${checkout_dir}" rev-parse HEAD)"
-  susfs_reported_version="$(
-    find "${checkout_dir}/kernel_patches" -path '*/include/linux/susfs.h' -type f -print0 2>/dev/null |
-      xargs -0 -r grep -hoE 'SUSFS_VERSION[[:space:]]+"v[0-9]+\.[0-9]+\.[0-9]+"' 2>/dev/null |
-      head -n1 |
-      sed -E 's/.*"(v[^"]+)".*/\1/' || true
-  )"
-
-  expected="${SUSFS_EXPECTED_VERSION}"
-  if [[ -z "${expected}" && "${SUSFS_VERSION}" != "custom" && "${SUSFS_VERSION}" != "latest" ]]; then
-    expected="${SUSFS_VERSION}"
-  fi
-  if [[ -n "${expected}" && "${susfs_reported_version}" != "${expected}" ]]; then
-    echo "::error::SUSFS version mismatch. Expected ${expected}, got ${susfs_reported_version:-unknown}" >&2
+  if [[ "${SUSFS_VERSION}" == "custom" && "${#branches[@]}" -gt 1 ]]; then
+    echo "::error::custom SUSFS_VERSION requires a single SUSFS_KERNEL_BRANCH (got ${branch_csv})" >&2
     exit 1
   fi
 
-  printf '%s\n' "${susfs_commit}" > "${checkout_dir}/.susfs-commit"
-  mkdir -p "$(dirname "${SUSFS_BUNDLE_OUT}")"
-  tar -czf "${SUSFS_BUNDLE_OUT}" -C "${checkout_dir}" kernel_patches .susfs-commit
-  susfs_bundle_ready="true"
+  bundle_dir="$(dirname "${SUSFS_BUNDLE_OUT}")"
+  mkdir -p "${bundle_dir}"
+  default_susfs_branch=""
 
-  cleanup_dir "${checkout_dir}"
-  checkout_dir=""
+  for branch in "${branches[@]}"; do
+    if [[ "${SUSFS_VERSION}" == "latest" ]]; then
+      susfs_effective_ref="${branch}"
+    elif [[ "${SUSFS_VERSION}" == "custom" ]]; then
+      susfs_effective_ref="${SUSFS_REF}"
+    else
+      susfs_effective_ref="$(jq -r --arg branch "${branch}" --arg version "${SUSFS_VERSION}" '.[$branch][$version].ref // empty' config/susfs-refs.json)"
+      if [[ -z "${susfs_effective_ref}" ]]; then
+        echo "::error::No SUSFS preset for ${branch} ${SUSFS_VERSION}" >&2
+        exit 1
+      fi
+    fi
 
-  susfs_url="https://gitlab.com/simonpunk/susfs4ksu/-/commit/${susfs_commit}"
-  updated="$(jq -c \
-    --arg version "${SUSFS_VERSION}" \
-    --arg branch "${SUSFS_KERNEL_BRANCH}" \
-    --arg ref "${susfs_effective_ref}" \
-    --arg commit "${susfs_commit}" \
-    --arg reported "${susfs_reported_version}" \
-    --arg url "${susfs_url}" \
-    '.susfs = {
-      susfs_version: $version,
-      susfs_kernel_branch: $branch,
-      susfs_ref: $ref,
-      susfs_commit: $commit,
-      susfs_reported_version: $reported,
-      susfs_url: $url
-    }' "${tmp_json}")"
-  printf '%s\n' "${updated}" > "${tmp_json}"
-  echo "Resolved SUSFS ${susfs_effective_ref} (${susfs_commit}, version=${susfs_reported_version:-unknown}) -> ${SUSFS_BUNDLE_OUT}"
+    validate_git_ref "${susfs_effective_ref}" "SUSFS_REF"
+
+    checkout_dir="$(mktemp -d)"
+    clone_susfs_checkout "${SUSFS_REPO}" "${checkout_dir}" "${susfs_effective_ref}"
+    susfs_commit="$(git -C "${checkout_dir}" rev-parse HEAD)"
+    susfs_reported_version="$(
+      find "${checkout_dir}/kernel_patches" -path '*/include/linux/susfs.h' -type f -print0 2>/dev/null |
+        xargs -0 -r grep -hoE 'SUSFS_VERSION[[:space:]]+"v[0-9]+\.[0-9]+\.[0-9]+"' 2>/dev/null |
+        head -n1 |
+        sed -E 's/.*"(v[^"]+)".*/\1/' || true
+    )"
+
+    expected="${SUSFS_EXPECTED_VERSION}"
+    if [[ -z "${expected}" && "${SUSFS_VERSION}" != "custom" && "${SUSFS_VERSION}" != "latest" ]]; then
+      expected="${SUSFS_VERSION}"
+    fi
+    if [[ -n "${expected}" && "${susfs_reported_version}" != "${expected}" ]]; then
+      echo "::error::SUSFS version mismatch for ${branch}. Expected ${expected}, got ${susfs_reported_version:-unknown}" >&2
+      exit 1
+    fi
+
+    printf '%s\n' "${susfs_commit}" > "${checkout_dir}/.susfs-commit"
+    branch_bundle="${bundle_dir}/susfs4ksu-bundle-${branch}.tar.gz"
+    tar -czf "${branch_bundle}" -C "${checkout_dir}" kernel_patches .susfs-commit
+    if [[ "${#branches[@]}" -eq 1 && "${branch_bundle}" != "${SUSFS_BUNDLE_OUT}" ]]; then
+      cp -f "${branch_bundle}" "${SUSFS_BUNDLE_OUT}"
+    fi
+    susfs_bundle_ready="true"
+    if [[ -n "${susfs_bundle_branches}" ]]; then
+      susfs_bundle_branches+=","
+    fi
+    susfs_bundle_branches+="${branch}"
+
+    cleanup_dir "${checkout_dir}"
+    checkout_dir=""
+
+    susfs_url="https://gitlab.com/simonpunk/susfs4ksu/-/commit/${susfs_commit}"
+    updated="$(jq -c \
+      --arg version "${SUSFS_VERSION}" \
+      --arg branch "${branch}" \
+      --arg ref "${susfs_effective_ref}" \
+      --arg commit "${susfs_commit}" \
+      --arg reported "${susfs_reported_version}" \
+      --arg url "${susfs_url}" \
+      '.susfs_by_branch[$branch] = {
+        susfs_version: $version,
+        susfs_kernel_branch: $branch,
+        susfs_ref: $ref,
+        susfs_commit: $commit,
+        susfs_reported_version: $reported,
+        susfs_url: $url
+      }' "${tmp_json}")"
+    printf '%s\n' "${updated}" > "${tmp_json}"
+
+    if [[ -z "${default_susfs_branch}" || "${branch}" == "${SUSFS_KERNEL_BRANCH}" ]]; then
+      default_susfs_branch="${branch}"
+    fi
+    echo "Resolved SUSFS [${branch}] ${susfs_effective_ref} (${susfs_commit}, version=${susfs_reported_version:-unknown}) -> ${branch_bundle}"
+  done
+
+  if [[ -n "${default_susfs_branch}" ]]; then
+    updated="$(jq -c --arg branch "${default_susfs_branch}" '.susfs = .susfs_by_branch[$branch]' "${tmp_json}")"
+    printf '%s\n' "${updated}" > "${tmp_json}"
+  fi
 fi
 
 mkdir -p "$(dirname "${OUT_JSON}")"
@@ -166,6 +211,7 @@ if [[ -n "${GITHUB_OUTPUT:-}" && "${GITHUB_OUTPUT}" != "/dev/null" && -e "${GITH
   {
     echo "prefetched_refs_json=${compact_json}"
     echo "susfs_bundle_ready=${susfs_bundle_ready}"
+    echo "susfs_bundle_branches=${susfs_bundle_branches}"
   } >> "${GITHUB_OUTPUT}"
 fi
 

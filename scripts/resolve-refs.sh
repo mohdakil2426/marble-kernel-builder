@@ -114,13 +114,14 @@ if [[ "${ENABLE_SUSFS}" == "true" ]]; then
 
   susfs_prefetched="false"
   if [[ -n "${prefetched_json}" ]]; then
-    pf_susfs_ref="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_ref // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_commit="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_commit // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_reported_version="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_reported_version // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_url="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_url // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_dir="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_dir // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_branch="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_kernel_branch // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
-    pf_susfs_version="$(jq -r 'if (.susfs | type) == "object" then .susfs.susfs_version // "" else "" end' <<<"${prefetched_json}" 2>/dev/null || true)"
+    pf_susfs_obj="$(jq -c --arg branch "${SUSFS_KERNEL_BRANCH}" 'if (.susfs_by_branch | type) == "object" and (.susfs_by_branch[$branch] | type) == "object" then .susfs_by_branch[$branch] elif (.susfs | type) == "object" then .susfs else {} end' <<<"${prefetched_json}" 2>/dev/null || printf '{}')"
+    pf_susfs_ref="$(jq -r '.susfs_ref // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_commit="$(jq -r '.susfs_commit // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_reported_version="$(jq -r '.susfs_reported_version // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_url="$(jq -r '.susfs_url // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_dir="$(jq -r '.susfs_dir // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_branch="$(jq -r '.susfs_kernel_branch // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
+    pf_susfs_version="$(jq -r '.susfs_version // ""' <<<"${pf_susfs_obj}" 2>/dev/null || true)"
 
     if [[ -n "${pf_susfs_commit}" && -n "${pf_susfs_ref}" && "${pf_susfs_ref}" == "${susfs_effective_ref}" \
       && ( -z "${pf_susfs_branch}" || "${pf_susfs_branch}" == "${SUSFS_KERNEL_BRANCH}" ) \

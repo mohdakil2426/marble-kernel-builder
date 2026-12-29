@@ -112,6 +112,20 @@ if SOURCE_REPO=owner/repo SOURCE_REF=main MANAGER=kernelsu-next ENABLE_SUSFS=tru
    SUSFS_KERNEL_BRANCH=gki-android14-6.1 bash scripts/validate-inputs.sh >/dev/null 2>&1; then
   fail "validation accepted a non-Marble SUSFS patch family"
 fi
+
+if ! KERNEL_SOURCE=synkaeon-6.6 SOURCE_REPO=Synkaeon-Devices/kernel_xiaomi_sm8450 SOURCE_REF=cnb-6.6 \
+     MANAGER=kernelsu-next MANAGER_REF=dev-susfs ENABLE_SUSFS=true \
+     SUSFS_VERSION=v2.4.0 SUSFS_KERNEL_BRANCH=gki-android15-6.6 \
+     ALLOW_IN_TREE_KSU_CONFLICTS=true bash scripts/validate-inputs.sh >/dev/null 2>&1; then
+  fail "validation rejected synkaeon-6.6 with gki-android15-6.6 SUSFS"
+fi
+
+if KERNEL_SOURCE=synkaeon-6.6 SOURCE_REPO=Synkaeon-Devices/kernel_xiaomi_sm8450 SOURCE_REF=cnb-6.6 \
+   MANAGER=kernelsu-next MANAGER_REF=dev-susfs ENABLE_SUSFS=true \
+   SUSFS_VERSION=v2.4.0 SUSFS_KERNEL_BRANCH=gki-android12-5.10 \
+   ALLOW_IN_TREE_KSU_CONFLICTS=true bash scripts/validate-inputs.sh >/dev/null 2>&1; then
+  fail "validation accepted mismatched gki-android12-5.10 SUSFS branch on synkaeon-6.6"
+fi
 "${PYTHON}" - <<'PY'
 import json
 

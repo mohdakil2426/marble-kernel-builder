@@ -25,6 +25,7 @@ ALLOWED_BUILD_SCOPES = ("image-only", "full")
 ALLOWED_LTO_MODES = ("none", "thin", "full")
 ALLOWED_SUSFS_VERSIONS = ("latest", "v2.4.0", "v2.2.0", "v2.1.0", "custom")
 REQUIRED_SUSFS_KERNEL_BRANCH = "gki-android12-5.10"
+ALLOWED_SUSFS_KERNEL_BRANCHES = ("gki-android12-5.10", "gki-android15-6.6")
 
 REQUIRED_ZIP_ENTRIES = (
     "Image",
@@ -191,6 +192,15 @@ def format_kernel_base(info: dict[str, str]) -> str:
     if (info.get("kernel_source") or "").strip() == "synkaeon-6.6":
         return "android15-6.6"
     return "android12-5.10"
+
+
+def derive_susfs_kernel_branch(kernel_base: str, explicit: str = "") -> str:
+    if explicit and explicit.strip():
+        return explicit.strip()
+    base = (kernel_base or "").strip()
+    if base.startswith("android15-6.6") or base.endswith("-6.6"):
+        return "gki-android15-6.6"
+    return REQUIRED_SUSFS_KERNEL_BRANCH
 
 
 def format_zip_kernel_segment(kernel_base: str, kernel_version: str) -> str:

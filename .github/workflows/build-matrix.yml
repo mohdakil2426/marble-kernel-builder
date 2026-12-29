@@ -238,10 +238,11 @@ jobs:
           HAS_SUSFS: ${{ steps.gen.outputs.has_susfs }}
           SUSFS_VERSION: ${{ inputs.susfs_version }}
           SUSFS_KERNEL_BRANCH: gki-android12-5.10
+          SUSFS_KERNEL_BRANCHES: ${{ steps.gen.outputs.susfs_kernel_branches }}
           SUSFS_REF: ${{ inputs.susfs_ref }}
           SUSFS_EXPECTED_VERSION: ""
           OUT_JSON: ${{ runner.temp }}/prefetched-refs.json
-          SUSFS_BUNDLE_OUT: ${{ runner.temp }}/susfs4ksu-bundle.tar.gz
+          SUSFS_BUNDLE_OUT: ${{ runner.temp }}/susfs-bundle/susfs4ksu-bundle.tar.gz
         run: bash scripts/resolve-shared-refs.sh
 
       - name: Upload shared SUSFS bundle
@@ -250,7 +251,7 @@ jobs:
         with:
           name: marble-susfs-bundle-r${{ github.run_number }}
           overwrite: true
-          path: ${{ runner.temp }}/susfs4ksu-bundle.tar.gz
+          path: ${{ runner.temp }}/susfs-bundle
           retention-days: 1
           compression-level: 0
           if-no-files-found: error
@@ -341,6 +342,7 @@ jobs:
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
+      susfs_kernel_branch: ${{ matrix.susfs_kernel_branch }}
       susfs_ref: ${{ inputs.susfs_ref }}
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}
@@ -378,6 +380,7 @@ jobs:
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
+      susfs_kernel_branch: ${{ matrix.susfs_kernel_branch }}
       susfs_ref: ${{ inputs.susfs_ref }}
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}
@@ -415,6 +418,7 @@ jobs:
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
+      susfs_kernel_branch: ${{ matrix.susfs_kernel_branch }}
       susfs_ref: ${{ inputs.susfs_ref }}
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}
@@ -453,6 +457,7 @@ jobs:
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
+      susfs_kernel_branch: ${{ matrix.susfs_kernel_branch }}
       susfs_ref: ${{ inputs.susfs_ref }}
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}

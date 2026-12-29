@@ -15,5 +15,12 @@
       "commit": "86114db0c49f20fa7857b8b559f3ab87cbc2d00d",
       "notes": "WildKernels GKI r4 gki-android12-5.10 commit; susfs.h reports v2.1.0. Predates KSU_SUSFS_PRIORITY_UID_FILTER and is incompatible with latest bakasu, sukisu-nova, kernelsu-next, and finasu; use latest or v2.4.0."
     }
+  },
+  "gki-android15-6.6": {
+    "v2.4.0": {
+      "ref": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
+      "commit": "94986ea8c162e4ca55ca4be5f4853446cf66e257",
+      "notes": "Verified against upstream gitlab.com/simonpunk/susfs4ksu gki-android15-6.6 (2026-12-29), susfs.h reports SUSFS_VERSION \"v2.4.0\". Dry-run tested clean (28/28 files) on Synkaeon-Devices/kernel_xiaomi_sm8450@cnb-6.6."
+    }
   }
 }

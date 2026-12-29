@@ -74,6 +74,7 @@
     "repo": "Synkaeon-Devices/kernel_xiaomi_sm8450",
     "default_ref": "cnb-6.6",
     "kernel_base": "android15-6.6",
+    "susfs_kernel_branch": "gki-android15-6.6",
     "rom_label": "Synkaeon",
     "rom_family": "los",
     "rom_support": "Synkaeon / Evolution X (6.6) and compatible custom ROMs only",
@@ -86,7 +87,7 @@
     ],
     "recommended_toolchain": "llvm-22.1.8",
     "in_tree_ksu": true,
-    "notes": "Synkaeon-Devices (Evolution-X rebrand/fork) SM8450 kernel for marble, default branch cnb-6.6 (6.6.166, android15-6.6, CLANG_VERSION=r510928). Ships in-tree KernelSU-Next with KSU_MULTI_MANAGER=y (default y, no SUSFS) — matrix builds run 'none' (built-in KSU-Next) unless ALLOW_IN_TREE_KSU_CONFLICTS=true. Needs llvm-22.1.8."
+    "notes": "Synkaeon-Devices (Evolution-X rebrand/fork) SM8450 kernel for marble, default branch cnb-6.6 (6.6.166, android15-6.6, CLANG_VERSION=r510928). Ships in-tree KernelSU-Next with KSU_MULTI_MANAGER=y (default y, no built-in SUSFS) — matrix builds run 'none' (built-in KSU-Next) unless ALLOW_IN_TREE_KSU_CONFLICTS=true. External manager overrides auto-select SUSFS branch gki-android15-6.6 (v2.4.0/latest) when enable_susfs=true. Needs llvm-22.1.8."
   },
   "aosp-pablo-16": {
     "display": "aosp-pablo (16)",

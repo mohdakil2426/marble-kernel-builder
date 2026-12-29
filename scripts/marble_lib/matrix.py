@@ -11,6 +11,7 @@ from pathlib import Path
 from .common import (
     ALLOWED_BUILD_SCOPES,
     ALLOWED_LTO_MODES,
+    ALLOWED_SUSFS_KERNEL_BRANCHES,
     ALLOWED_SUSFS_VERSIONS,
     ALLOWED_TOOLCHAINS,
     DEFAULT_KERNEL_SOURCE_ENV,
@@ -21,6 +22,7 @@ from .common import (
     REQUIRED_SUSFS_KERNEL_BRANCH,
     append_github_kv,
     derive_package_family,
+    derive_susfs_kernel_branch,
     die,
     emit_error,
     emit_warning,
@@ -65,6 +67,7 @@ def resolve_source(*, quiet: bool = False) -> dict[str, str]:
     config_fragments = " ".join(str(x) for x in fragments)
     recommended_toolchain = preset.get("recommended_toolchain") or ""
     kernel_base = preset.get("kernel_base") or "android12-5.10"
+    susfs_kernel_branch = derive_susfs_kernel_branch(kernel_base, preset.get("susfs_kernel_branch") or "")
     package_family = derive_package_family(rom_family)
 
     resolved_ref = source_ref_override or default_ref
@@ -102,6 +105,7 @@ def resolve_source(*, quiet: bool = False) -> dict[str, str]:
         "CONFIG_FRAGMENTS": config_fragments,
         "RECOMMENDED_TOOLCHAIN": recommended_toolchain,
         "KERNEL_BASE": kernel_base,
+        "SUSFS_KERNEL_BRANCH": susfs_kernel_branch,
         "PACKAGE_FAMILY": package_family,
     }
 
@@ -199,6 +203,7 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
     if manager not in managers:
         die(f"Unsupported manager: {manager}")
 
+    expected_susfs_branch = ""
     if kernel_source:
         if not DEFAULT_SOURCES_JSON.is_file():
             die(f"{DEFAULT_SOURCES_JSON} is missing")
@@ -208,7 +213,12 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
             emit_error(f"Unsupported kernel_source: {kernel_source}")
             print(f"Allowed: {allowed}", file=sys.stderr)
             return 1
-        if bool(sources[kernel_source].get("in_tree_ksu")) and manager != "none":
+        src_meta = sources[kernel_source]
+        expected_susfs_branch = derive_susfs_kernel_branch(
+            str(src_meta.get("kernel_base") or ""),
+            str(src_meta.get("susfs_kernel_branch") or ""),
+        )
+        if bool(src_meta.get("in_tree_ksu")) and manager != "none":
             if os.environ.get("ALLOW_IN_TREE_KSU_CONFLICTS", "false") == "true":
                 emit_warning(
                     f"{kernel_source} includes in-tree KernelSU; proceeding with external manager {manager} "
@@ -264,9 +274,14 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
             )
         if manager_ref and manager_ref != expected_ref:
             die(f"{display} + SUSFS requires ref '{expected_ref}' (got '{manager_ref}')")
-        if susfs_kernel_branch != REQUIRED_SUSFS_KERNEL_BRANCH:
+        if susfs_kernel_branch not in ALLOWED_SUSFS_KERNEL_BRANCHES:
+            allowed_branches = ", ".join(ALLOWED_SUSFS_KERNEL_BRANCHES)
             die(
-                f"Marble requires SUSFS_KERNEL_BRANCH={REQUIRED_SUSFS_KERNEL_BRANCH}, got {susfs_kernel_branch}"
+                f"Unsupported SUSFS_KERNEL_BRANCH={susfs_kernel_branch} (allowed: {allowed_branches})"
+            )
+        if expected_susfs_branch and susfs_kernel_branch != expected_susfs_branch:
+            die(
+                f"{kernel_source} requires SUSFS_KERNEL_BRANCH={expected_susfs_branch}, got {susfs_kernel_branch}"
             )
         if susfs_version == "custom" and not susfs_ref:
             die("custom SUSFS_VERSION requires SUSFS_REF as branch/tag/commit")
@@ -408,10 +423,15 @@ def cmd_matrix(args: argparse.Namespace) -> int:
                     f"{manager} does not support SUSFS in config/managers.json; building without SUSFS."
                 )
             mgr_label = f"{manager}-susfs" if manager_susfs else manager
+            source_susfs_branch = derive_susfs_kernel_branch(
+                str(kernel_sources[source].get("kernel_base") or ""),
+                str(kernel_sources[source].get("susfs_kernel_branch") or ""),
+            )
             item = {
                 "kernel_source": source,
                 "manager": manager,
                 "enable_susfs": "true" if manager_susfs else "false",
+                "susfs_kernel_branch": source_susfs_branch,
                 "label": f"{source}-{mgr_label}",
                 "cache_mode": "restore-only",
                 "env_container_image": env_container_image,
@@ -462,6 +482,9 @@ def cmd_matrix(args: argparse.Namespace) -> int:
 
     has_fanout = "true" if fanout_include else "false"
     has_susfs = "true" if any(it["enable_susfs"] == "true" for it in include) else "false"
+    susfs_kernel_branches = ",".join(
+        sorted({it["susfs_kernel_branch"] for it in include if it["enable_susfs"] == "true"})
+    )
     unique_managers = ",".join(sorted({it["manager"] for it in include if it["manager"] != "none"}))
 
     append_github_kv(
@@ -480,6 +503,7 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             "fanout_los_matrix": fanout_los_json,
             "has_fanout_los": "true" if fanout_los else "false",
             "has_susfs": has_susfs,
+            "susfs_kernel_branches": susfs_kernel_branches,
             "unique_managers": unique_managers,
             "total_jobs": str(len(include)),
         },

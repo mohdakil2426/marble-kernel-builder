@@ -412,7 +412,13 @@ jobs:
           source config/marble.env
 
           if [[ "${HAS_SUSFS_BUNDLE}" == "true" ]]; then
-            bundle_archive="${RUNNER_TEMP}/susfs-bundle/susfs4ksu-bundle.tar.gz"
+            branch_bundle="${RUNNER_TEMP}/susfs-bundle/susfs4ksu-bundle-${SUSFS_KERNEL_BRANCH:-gki-android12-5.10}.tar.gz"
+            legacy_bundle="${RUNNER_TEMP}/susfs-bundle/susfs4ksu-bundle.tar.gz"
+            if [[ -s "${branch_bundle}" ]]; then
+              bundle_archive="${branch_bundle}"
+            else
+              bundle_archive="${legacy_bundle}"
+            fi
             susfs_dest="${RUNNER_TEMP}/susfs4ksu"
             if [[ ! -s "${bundle_archive}" ]]; then
               echo "::error::Missing downloaded SUSFS bundle: ${bundle_archive}"

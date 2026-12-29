@@ -153,7 +153,7 @@ for mgr_val in "" "none"; do
   PATH="${no_net_bin}:${PATH}" UNIQUE_MANAGERS="${mgr_val}" HAS_SUSFS=false \
     OUT_JSON="${out_json}" SUSFS_BUNDLE_OUT="${tmp_dir}/unused.tar.gz" \
     bash scripts/resolve-shared-refs.sh >/dev/null
-  python3 -c 'import json,sys; data=json.load(open(sys.argv[1], encoding="utf-8")); assert data == {"managers": {}}, data' "${out_json}"
+  python3 -c 'import json,sys; data=json.load(open(sys.argv[1], encoding="utf-8")); assert data == {"managers": {}, "susfs_by_branch": {}}, data' "${out_json}"
 done
 
 # 4. scripts/apply-susfs.sh non-.git bundle .susfs-commit match vs mismatch
@@ -353,5 +353,120 @@ PY
 run_statx_case "los24_adapt" yes no yes
 run_statx_case "los23_noop" no no no
 run_statx_case "upstream_fixed_noop" yes yes no
+
+# 6. Multi-branch resolve-shared-refs.sh packs per-branch SUSFS bundles and populates .susfs_by_branch
+mb_dir="${tmp_dir}/multi-branch"
+mb_bin="${mb_dir}/bin"
+mb_out="${mb_dir}/bundle/susfs4ksu-bundle.tar.gz"
+mb_json="${mb_dir}/prefetched.json"
+mb_ghout="${mb_dir}/gh.out"
+mkdir -p "${mb_bin}" "${mb_dir}/bundle"
+: > "${mb_ghout}"
+cat > "${mb_bin}/git" <<'MOCKGIT'
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ "${1:-}" == "clone" ]]; then
+  exit 0
+fi
+if [[ "${1:-}" == "-C" ]]; then
+  repo_dir="$2"
+  shift 2
+  case "${1:-}" in
+    checkout)
+      ref="${2:-}"
+      mkdir -p "${repo_dir}/kernel_patches/include/linux"
+      printf '#define SUSFS_VERSION "v2.4.0"\n' > "${repo_dir}/kernel_patches/include/linux/susfs.h"
+      printf '%s\n' "${ref}" > "${repo_dir}/.mock-head"
+      exit 0
+      ;;
+    rev-parse)
+      cat "${repo_dir}/.mock-head"
+      exit 0
+      ;;
+  esac
+fi
+exit 0
+MOCKGIT
+chmod +x "${mb_bin}/git"
+
+if ! command -v jq >/dev/null 2>&1; then
+  cat > "${mb_bin}/jq" <<'MOCKJQ'
+#!/usr/bin/env bash
+exec python3 - "$@" <<'PY'
+import json, sys
+
+args = sys.argv[1:]
+if args[:2] == ["-r", "--arg"] and len(args) >= 9:
+    branch = args[3]
+    version = args[6]
+    path = args[8]
+    data = json.load(open(path, encoding="utf-8"))
+    val = data.get(branch, {}).get(version, {}).get("ref", "")
+    if val:
+        print(val)
+    sys.exit(0)
+if args[:2] == ["-c", "."] and len(args) == 3:
+    print(json.dumps(json.load(open(args[2], encoding="utf-8")), separators=(",", ":")))
+    sys.exit(0)
+if args and args[0] == "-c" and "--arg" in args:
+    kv = {}
+    i = 1
+    while i < len(args) and args[i] == "--arg":
+        kv[args[i + 1]] = args[i + 2]
+        i += 3
+    expr = args[i]
+    path = args[i + 1]
+    data = json.load(open(path, encoding="utf-8"))
+    if ".susfs = .susfs_by_branch[$branch]" in expr:
+        data["susfs"] = data["susfs_by_branch"][kv["branch"]]
+    elif ".susfs_by_branch[$branch]" in expr:
+        data.setdefault("susfs_by_branch", {})[kv["branch"]] = {
+            "susfs_version": kv["version"],
+            "susfs_kernel_branch": kv["branch"],
+            "susfs_ref": kv["ref"],
+            "susfs_commit": kv["commit"],
+            "susfs_reported_version": kv["reported"],
+            "susfs_url": kv["url"],
+        }
+    print(json.dumps(data, separators=(",", ":")))
+    sys.exit(0)
+sys.stderr.write(f"FAIL: unexpected jq invocation: {args}\n")
+sys.exit(99)
+PY
+MOCKJQ
+  chmod +x "${mb_bin}/jq"
+fi
+
+PATH="${mb_bin}:${PATH}" \
+UNIQUE_MANAGERS="" \
+HAS_SUSFS="true" \
+SUSFS_VERSION="v2.4.0" \
+SUSFS_KERNEL_BRANCH="gki-android12-5.10" \
+SUSFS_KERNEL_BRANCHES="gki-android12-5.10,gki-android15-6.6" \
+OUT_JSON="${mb_json}" \
+SUSFS_BUNDLE_OUT="${mb_out}" \
+GITHUB_OUTPUT="${mb_ghout}" \
+bash scripts/resolve-shared-refs.sh >/dev/null
+
+for br in gki-android12-5.10 gki-android15-6.6; do
+  [[ -s "${mb_dir}/bundle/susfs4ksu-bundle-${br}.tar.gz" ]] || {
+    echo "FAIL: missing per-branch bundle for ${br}" >&2
+    exit 1
+  }
+done
+python3 - "${mb_json}" <<'PY'
+import json, sys
+
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+for br in ("gki-android12-5.10", "gki-android15-6.6"):
+    entry = data.get("susfs_by_branch", {}).get(br, {})
+    assert entry.get("susfs_kernel_branch") == br, entry
+    assert entry.get("susfs_reported_version") == "v2.4.0", entry
+assert data.get("susfs", {}).get("susfs_kernel_branch") == "gki-android12-5.10", data
+PY
+grep -Fq 'susfs_bundle_branches=gki-android12-5.10,gki-android15-6.6' "${mb_ghout}" || {
+  echo "FAIL: missing susfs_bundle_branches output" >&2
+  exit 1
+}
 
 echo "Shared refs tests passed"
