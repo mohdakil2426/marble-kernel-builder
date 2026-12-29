@@ -68,6 +68,8 @@ set -euo pipefail
 if [[ "${1:-}" == "ls-remote" && "${2:-}" == "--tags" ]]; then
   printf '%s\trefs/tags/v1.0.0\n' "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
   printf '%s\trefs/tags/v1.0.0^{}\n' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  printf '%s\trefs/tags/v2.2.2\n' "1111111111111111111111111111111111111111"
+  printf '%s\trefs/tags/v3.0.0^{}\n' "2222222222222222222222222222222222222222"
   exit 0
 fi
 if [[ "${1:-}" == "ls-remote" ]]; then
@@ -88,10 +90,18 @@ MOCKGIT
     echo "FAIL: refs/heads must beat refs/tags^{} and refs/tags (got: ${res_head})" >&2
     exit 1
   }
+  [[ "$(printf '%s\n' "${res_head}" | sed -n '2p')" == "v2.2.2" ]] || {
+    echo "FAIL: lightweight tag resolution must print only tag name (got: '$(printf '%s\n' "${res_head}" | sed -n '2p')')" >&2
+    exit 1
+  }
 
   res_peeled="$(PATH="${no_gh_bin}" MOCK_INCLUDE_HEAD=false resolve_commit_and_tag owner/repo myref)"
   [[ "$(printf '%s\n' "${res_peeled}" | sed -n '1p')" == "2222222222222222222222222222222222222222" ]] || {
     echo "FAIL: refs/tags^{} must beat lightweight refs/tags (got: ${res_peeled})" >&2
+    exit 1
+  }
+  [[ "$(printf '%s\n' "${res_peeled}" | sed -n '2p')" == "v3.0.0" ]] || {
+    echo "FAIL: annotated tag resolution must print only tag name (got: '$(printf '%s\n' "${res_peeled}" | sed -n '2p')')" >&2
     exit 1
   }
 )

@@ -106,10 +106,10 @@ resolve_commit_and_tag() {
   # Match dereferenced annotated tags (^{}) before lightweight tags.
   all_tags="$(retry git ls-remote --tags "https://github.com/${repo}.git" 2>/dev/null || true)"
   tag="$(printf '%s\n' "${all_tags}" | awk -v sha="${commit}" \
-    '$1==sha && /\^\{\}$/ { sub(/.*refs\/tags\//, "", $2); sub(/\^\{\}/, "", $2); print; exit }')"
+    '$1==sha && /\^\{\}$/ { sub(/.*refs\/tags\//, "", $2); sub(/\^\{\}/, "", $2); print $2; exit }')"
   if [[ -z "${tag}" ]]; then
     tag="$(printf '%s\n' "${all_tags}" | awk -v sha="${commit}" \
-      '$1==sha { sub(/.*refs\/tags\//, "", $2); print; exit }')"
+      '$1==sha { sub(/.*refs\/tags\//, "", $2); print $2; exit }')"
   fi
 
   printf '%s\n%s\n' "${commit}" "${tag}"
