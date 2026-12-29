@@ -473,7 +473,7 @@ Optional workflow `source_ref` overrides the preset default branch/tag/commit.
 ZIP names (locked multi-kernel format):
 
 ```text
-AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+AK3_marble_<FAMILY>_<source>[_<androidBase>-<sublevel>]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
 `FAMILY` is `MELT` or `LOS`. Draft tags: `marble-<source(s)>-r<run>` (multi-source slugs joined with `-`).
@@ -740,13 +740,13 @@ WildKernels often uses composite actions + separate LTO cache buckets and multi-
 ### 12.2 ZIP naming
 
 ```text
-AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+AK3_marble_<FAMILY>_<source>[_<androidBase>-<sublevel>]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
 | Token | Values |
 |-------|--------|
 | `FAMILY` | `MELT` (`melt`) · `LOS` (lineageos-23.2 / lineageos-24.0 / evolution-x / synkaeon-6.6 / aosp-pablo-16 / aosp-pablo-17) |
-| `kver` | `kver-X.Y.Z` read dynamically from `${KERNEL_DIR}/Makefile` (`KERNEL_VERSION` env override; omitted if unavailable) |
+| `androidBase-sublevel` | `<androidBase>-<sublevel>` derived from `kernel_base` + `${KERNEL_DIR}/Makefile` (e.g. `android12-5.10-269`, `android15-6.6-166`; `KERNEL_BASE`/`KERNEL_VERSION` env overrides; omitted if unavailable) |
 | `manager` | `noroot` · `kernelsu` · `ksunext` · `sukisu-nova` · `bakasu` · `finasu` |
 | SUSFS off | omit segment |
 | LTO | **not** in zip name (banner + build-info) |
@@ -754,10 +754,11 @@ AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.
 Examples:
 
 ```text
-AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
-AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
-AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
-AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
+AK3_marble_MELT_melt_android12-5.10-266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-23.2_android12-5.10-269_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_android12-5.10-276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r124.zip
+AK3_marble_MELT_melt_android12-5.10-266_noroot_r124.zip
 ```
 
 ### 12.3 Artifact contents

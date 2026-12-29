@@ -66,13 +66,25 @@ assert_name \
 
 # LOS lineageos-24.0 + explicit KERNEL_VERSION override
 assert_name \
-  'AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  'AK3_marble_LOS_lineageos-24.0_android12-5.10-276_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
   KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los \
   KERNEL_VERSION=5.10.276 \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0@KernelSU-Next' \
   manager_build_version_code=33203 manager_commit=66656dd123456789 \
   susfs_reported_version=v2.2.0
+
+# Explicit KERNEL_BASE override + 6.6 auto android15-6.6
+assert_name \
+  'AK3_marble_LOS_lineageos-24.0_android13-5.10-276_noroot_r9.zip' \
+  KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los \
+  KERNEL_BASE=android13-5.10 KERNEL_VERSION=5.10.276 \
+  MANAGER=none ENABLE_SUSFS=false
+assert_name \
+  'AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r9.zip' \
+  KERNEL_SOURCE=synkaeon-6.6 ROM_FAMILY=los \
+  KERNEL_VERSION=6.6.166 \
+  MANAGER=none ENABLE_SUSFS=false
 
 # Read VERSION.PATCHLEVEL.SUBLEVEL dynamically from KERNEL_DIR/Makefile
 tmp_kernel="$(mktemp -d)"
@@ -85,7 +97,7 @@ SUBLEVEL = 269
 EXTRAVERSION =
 EOF
 assert_name \
-  'AK3_marble_LOS_lineageos-23.2_kver-5.10.269_noroot_r9.zip' \
+  'AK3_marble_LOS_lineageos-23.2_android12-5.10-269_noroot_r9.zip' \
   KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los \
   KERNEL_DIR="${tmp_kernel}" \
   MANAGER=none ENABLE_SUSFS=false

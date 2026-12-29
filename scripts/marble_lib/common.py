@@ -54,25 +54,26 @@ RE_ZIP_NAME = re.compile(r"^[A-Za-z0-9._-]+\.zip$")
 RE_ARTIFACT_SCOPE = re.compile(r"-(image-only|full)-r[0-9]+$")
 RE_SHA256 = re.compile(r"^[a-fA-F0-9]{64}$")
 RE_DIGITS = re.compile(r"^[0-9]+$")
+RE_KVER_TRIPLE = re.compile(r"^([0-9]+\.[0-9]+)\.([0-9]+)$")
 RE_CACHE_LEAK = re.compile(r"marble-ci-cache|^## .*Cache$", re.MULTILINE)
 RE_IMAGE_TYPE = re.compile(r"ARM|aarch64|MSB|LSB|Linux|ELF", re.IGNORECASE)
 
 RE_MGR_VERSION = re.compile(
-    r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) version:\s*(\d+)(?:\s+\[([^\]]+)\])?"
+    r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU|FinaSU) version:\s*(\d+)(?:\s+\[([^\]]+)\])?"
 )
 RE_MGR_CODE = re.compile(r"-- (?:ReSukiSU|BakaSU) version code:\s*(\d+)")
 RE_MGR_NAME = re.compile(r"-- (?:(?:ReSukiSU|BakaSU) version name|KernelSU version full):\s*(.+)")
 RE_MGR_TAG = re.compile(
-    r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) tag:\s*(.+)"
+    r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU|FinaSU) tag:\s*(.+)"
 )
 RE_MGR_SIG_SIZE = re.compile(
-    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) Manager signature size:\s*(\S+)"
+    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU|FinaSU) Manager signature size:\s*(\S+)"
 )
 RE_MGR_SIG_HASH = re.compile(
-    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) Manager signature hash:\s*([0-9a-fA-F]+)"
+    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU|FinaSU) Manager signature hash:\s*([0-9a-fA-F]+)"
 )
 RE_MGR_SIG_LIST = re.compile(
-    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) Manager signatures:\s*(\S+)"
+    r"-- (?:Custom )?(?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU|FinaSU) Manager signatures:\s*(\S+)"
 )
 RE_MGR_SUPPORTED = re.compile(r"-- Supported(?: Unofficial)? Managers?:\s*(.+)")
 
@@ -190,6 +191,21 @@ def format_kernel_base(info: dict[str, str]) -> str:
     if (info.get("kernel_source") or "").strip() == "synkaeon-6.6":
         return "android15-6.6"
     return "android12-5.10"
+
+
+def format_zip_kernel_segment(kernel_base: str, kernel_version: str) -> str:
+    kver = (kernel_version or "").strip()
+    if not kver:
+        return ""
+    base = (kernel_base or "").strip()
+    m = RE_KVER_TRIPLE.match(kver)
+    if m:
+        major_minor, sublevel = m.group(1), m.group(2)
+        resolved_base = base or format_kernel_base({"kernel_version": kver})
+        if resolved_base.endswith(f"-{major_minor}"):
+            return sanitize_token(f"{resolved_base}-{sublevel}")
+        return sanitize_token(f"{resolved_base}-{kver}")
+    return sanitize_token(f"{base}-{kver}" if base else kver)
 
 
 def is_valid_git_ref(ref: str) -> bool:

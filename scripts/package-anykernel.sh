@@ -8,12 +8,14 @@ _caller_source="${KERNEL_SOURCE:-}"
 _caller_rom="${ROM_FAMILY:-}"
 _caller_pkg="${PACKAGE_FAMILY:-}"
 _caller_kver="${KERNEL_VERSION:-}"
+_caller_kbase="${KERNEL_BASE:-}"
 
 marble_pkg() {
   _caller_source="${_caller_source}" \
   _caller_rom="${_caller_rom}" \
   _caller_pkg="${_caller_pkg}" \
   _caller_kver="${_caller_kver}" \
+  _caller_kbase="${_caller_kbase}" \
     "${PYTHON}" "${script_dir}/marble.py" "$@"
 }
 

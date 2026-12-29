@@ -82,72 +82,7 @@ trap cleanup_adapted_patch EXIT
 # Auto-skips if the kernel lacks the guard or once upstream SUSFS includes it.
 if [[ -f "fs/stat.c" ]]; then
   adapted_candidate="$(mktemp)"
-  adapt_status="$(
-    python3 - "fs/stat.c" "${main_patch}" "${adapted_candidate}" <<'PY'
-import pathlib, re, sys
-
-stat_c = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
-patch_text = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
-out_path = pathlib.Path(sys.argv[3])
-
-kernel_needle = (
-    "\terror = vfs_getattr(&path, stat, request_mask, flags);\n"
-    "\tif (error)\n"
-    "\t\tgoto out_path;\n"
-    "\tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n"
-)
-if kernel_needle not in stat_c:
-    print("skip-kernel")
-    raise SystemExit(0)
-
-# Locate the fs/stat.c section in the unified diff.
-marker = "diff --git a/fs/stat.c b/fs/stat.c\n"
-start = patch_text.find(marker)
-if start == -1:
-    print("skip-no-section")
-    raise SystemExit(0)
-next_diff = patch_text.find("\ndiff --git ", start + len(marker))
-section_end = next_diff + 1 if next_diff != -1 else len(patch_text)
-section = patch_text[start:section_end]
-
-if " \tif (error)\n \t\tgoto out_path;\n" in section:
-    print("skip-upstream-fixed")
-    raise SystemExit(0)
-
-old_seq = (
-    " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
-    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
-)
-new_seq = (
-    " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
-    " \tif (error)\n"
-    " \t\tgoto out_path;\n"
-    "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
-)
-
-if section.count(old_seq) != 1:
-    print("skip-pattern-mismatch")
-    raise SystemExit(0)
-
-seq_pos = section.find(old_seq)
-hunk_matches = list(re.finditer(r"^@@ -(\d+),(\d+) \+(\d+),(\d+) @@", section[:seq_pos], re.M))
-if not hunk_matches:
-    print("skip-no-hunk")
-    raise SystemExit(0)
-
-hm = hunk_matches[-1]
-new_hdr = f"@@ -{hm.group(1)},{int(hm.group(2)) + 2} +{hm.group(3)},{int(hm.group(4)) + 2} @@"
-updated_section = (
-    section[: hm.start()]
-    + new_hdr
-    + section[hm.end() : seq_pos]
-    + new_seq
-    + section[seq_pos + len(old_seq) :]
-)
-out_path.write_text(patch_text[:start] + updated_section + patch_text[section_end:], encoding="utf-8")
-print("adapted")
-PY
-  )"
+  adapt_status="$(python3 "${script_dir}/marble.py" adapt-stat-vfs-statx "fs/stat.c" "${main_patch}" "${adapted_candidate}")"
   if [[ "${adapt_status}" == "adapted" ]]; then
     adapted_patch="${adapted_candidate}"
     patch_to_apply="${adapted_patch}"
@@ -157,10 +92,26 @@ PY
   fi
 fi
 
-patch --forward --batch -p1 < "${patch_to_apply}"
+if ! patch --forward --batch -p1 < "${patch_to_apply}"; then
+  echo "::error::SUSFS patch failed: ${patch_to_apply}" >&2
+  rej_list="$(python3 "${script_dir}/marble.py" list-untracked-rej . 2>/dev/null || true)"
+  if [[ -n "${rej_list}" ]]; then
+    echo "::error::Untracked .rej files left on disk for diagnostics:" >&2
+    printf '%s\n' "${rej_list}" >&2
+  fi
+  exit 1
+fi
+
+rej_list="$(python3 "${script_dir}/marble.py" list-untracked-rej . 2>/dev/null || true)"
+if [[ -n "${rej_list}" ]]; then
+  echo "::warning::Untracked .rej files detected after SUSFS patch:" >&2
+  printf '%s\n' "${rej_list}" >&2
+fi
 
 rsync -a "${susfs_dir}/kernel_patches/fs/" fs/
 rsync -a "${susfs_dir}/kernel_patches/include/" include/
+
+python3 "${script_dir}/marble.py" harden-susfs-postpatch "."
 
 manager_kconfig=""
 for candidate in \

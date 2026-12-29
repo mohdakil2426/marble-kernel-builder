@@ -359,7 +359,7 @@ Each build job uploads `marble-flash-<label>-<scope>-r<run>` (30-day retention, 
 
 ```text
 marble-flash-ksunext-susfs-image-only-r121/
-├─ AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+├─ AK3_marble_MELT_melt_android12-5.10-266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
 ├─ …zip.sha256                 # checksum
 ├─ build-info.txt              # every resolved commit + workflow metadata
 ├─ build-info.json             # same, machine-readable
@@ -371,22 +371,23 @@ marble-flash-ksunext-susfs-image-only-r121/
 **Naming scheme**
 
 ```text
-AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
-           ▲        ▲        ▲            ▲                              ▲          ▲
-           │        │        │            │                              │          └ run number
-           │        │        │            │                              └ omitted when SUSFS is off
-           │        │        │            └ manager id, or "noroot" for a baseline build
-           │        │        └ kernel version from Makefile (omitted if unavailable)
+AK3_marble_<FAMILY>_<source>[_<androidBase>-<sublevel>]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+           ▲        ▲        ▲                           ▲                              ▲          ▲
+           │        │        │                           │                              │          └ run number
+           │        │        │                           │                              └ omitted when SUSFS is off
+           │        │        │                           └ manager id, or "noroot" for a baseline build
+           │        │        └ Android GKI base + sublevel from Makefile (e.g. android12-5.10-269, android15-6.6-166)
            │        └ preset id
            └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · synkaeon-6.6 · aosp-pablo-16 · aosp-pablo-17)
 ```
 
 ```text
-AK3_marble_MELT_melt_kver-5.10.266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
-AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
-AK3_marble_LOS_evolution-x_kver-5.10.269_sukisu-nova-v3.0.0_susfs-v2.4.0_r122.zip
-AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_bakasu-v1.0.0_r123.zip
-AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
+AK3_marble_MELT_melt_android12-5.10-266_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_lineageos-24.0_android12-5.10-276_ksunext-v3.2.0-code33203_susfs-v2.4.0_r121.zip
+AK3_marble_LOS_evolution-x_android12-5.10-269_sukisu-nova-v3.0.0_susfs-v2.4.0_r122.zip
+AK3_marble_LOS_aosp-pablo-17_android12-5.10-269_bakasu-v1.0.0_r123.zip
+AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r124.zip
+AK3_marble_MELT_melt_android12-5.10-266_noroot_r124.zip
 ```
 
 > [!NOTE]

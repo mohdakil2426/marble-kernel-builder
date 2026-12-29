@@ -133,7 +133,36 @@ for d in "${manager_root}" "$(dirname "${manager_makefile}")" "$(dirname "$(dirn
 done
 
 if [[ -n "${git_dir_for_count}" ]]; then
-  commits_count="$(git -C "${git_dir_for_count}" rev-list --count HEAD 2>/dev/null || true)"
+  is_shallow="$(git -C "${git_dir_for_count}" rev-parse --is-shallow-repository 2>/dev/null || echo false)"
+  if [[ "${is_shallow}" == "true" ]]; then
+    echo "::warning::Manager repository at ${git_dir_for_count} is shallow; commit count for version code may be inaccurate"
+    if [[ "${ALLOW_UNSHALLOW_FOR_VERSION:-true}" == "true" ]]; then
+      git -C "${git_dir_for_count}" fetch --unshallow origin >/dev/null 2>&1 || \
+        echo "::warning::Could not unshallow ${git_dir_for_count}; continuing with existing history"
+    fi
+  fi
+
+  base_branch="${MANAGER_BASE_BRANCH:-}"
+  if [[ -z "${base_branch}" && -f "${RESOLVED_REFS_FILE}" ]]; then
+    base_branch="$(sed -nE 's/^manager_ref=//p' "${RESOLVED_REFS_FILE}" | tail -n1 | tr -d '[:space:]')"
+  fi
+
+  count_ref="HEAD"
+  if [[ -n "${base_branch}" ]] && git -C "${git_dir_for_count}" show-ref --verify --quiet "refs/remotes/origin/${base_branch}"; then
+    mb="$(git -C "${git_dir_for_count}" merge-base HEAD "refs/remotes/origin/${base_branch}" 2>/dev/null || true)"
+    if [[ -n "${mb}" ]]; then
+      count_ref="${mb}"
+      echo "Using merge-base ${mb} (HEAD vs origin/${base_branch}) for commit count"
+    fi
+  elif git -C "${git_dir_for_count}" show-ref --verify --quiet "refs/remotes/origin/HEAD"; then
+    mb="$(git -C "${git_dir_for_count}" merge-base HEAD "refs/remotes/origin/HEAD" 2>/dev/null || true)"
+    if [[ -n "${mb}" ]]; then
+      count_ref="${mb}"
+      echo "Using merge-base ${mb} (HEAD vs origin/HEAD) for commit count"
+    fi
+  fi
+
+  commits_count="$(git -C "${git_dir_for_count}" rev-list --count "${count_ref}" 2>/dev/null || true)"
   if [[ "${commits_count}" =~ ^[0-9]+$ ]] && (( commits_count > 0 )); then
     base_version="$(wild_base_for_manager "${commits_count}")"
     manager_version_code="$((commits_count + base_version))"
@@ -153,6 +182,14 @@ if [[ -n "${git_dir_for_count}" ]]; then
       echo "Injected KERNELSU_VERSION=${manager_version_code} into ${manager_makefile}"
     else
       echo "Note: no DKSU_VERSION/KSU_VERSION numeric assignment to inject; computed code still recorded for packaging"
+    fi
+  fi
+
+  manager_version_tag="$(git -C "${git_dir_for_count}" describe --tags --abbrev=0 2>/dev/null || true)"
+  if [[ -n "${manager_version_tag}" && "${manager_version_tag}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+    if grep -qE '^(export[[:space:]]+)?KSU_VERSION_TAG[[:space:]]*[?:]?=' "${manager_makefile}" 2>/dev/null; then
+      sed -i -E "s|^((export[[:space:]]+)?KSU_VERSION_TAG[[:space:]]*[?:]?=[[:space:]]*).*|\\1${manager_version_tag}|" "${manager_makefile}" || true
+      echo "Injected KSU_VERSION_TAG=${manager_version_tag} into ${manager_makefile}"
     fi
   fi
 fi

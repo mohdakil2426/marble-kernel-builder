@@ -31,13 +31,13 @@ Kernel-source versions above were read from each branch HEAD's top-level `Makefi
 
 Device targets remain Poco F5 (`marblein`) and Redmi Note 12 Turbo (`marble`). ROM support depends on the selected kernel preset: `melt` is stock HyperOS; `lineageos-23.2`, `lineageos-24.0`, `evolution-x`, `aosp-pablo-16`, and `aosp-pablo-17` are for LOS-based custom ROMs only; `synkaeon-6.6` is for Synkaeon / Evolution X (6.6) and compatible custom ROMs only (`android15-6.6`, `"in_tree_ksu": true`). In `build-matrix.yml`, users can select any combination of kernel source presets (LineageOS and aosp-pablo via their branch dropdowns) or `build_source_all` and root managers to build a full multi-source multi-manager matrix in a single workflow run.
 
-**ZIP naming (2026-07-13+, `_kver-` added 2026-12-29):**
+**ZIP naming (2026-12-29+ `<androidBase>-<sublevel>` format):**
 
 ```text
-AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
+AK3_marble_<FAMILY>_<source>[_<androidBase>-<sublevel>]_<manager>[-version][-codeN][_susfs-vX.Y.Z]_rN.zip
 ```
 
-`FAMILY` is `MELT` or `LOS`. `_kver-X.Y.Z` is read dynamically from `${KERNEL_DIR}/Makefile` (omitted when unavailable). Manager version/code stay in the name when available; SUSFS off omits the segment; LTO is not in the filename. Enabling `create_draft_release` creates a ZIP-only draft tag `marble-<source(s)>-r<run>` (`marble-all-r<run>` for all 7 presets, `marble-multi-Nsrc-r<run>` for >2 sources) without rebuilding.
+`FAMILY` is `MELT` or `LOS`. `<androidBase>-<sublevel>` is derived dynamically from `kernel_base` + `${KERNEL_DIR}/Makefile` (e.g. `android12-5.10-269`, `android15-6.6-166`; omitted when unavailable). Manager version/code stay in the name when available; SUSFS off omits the segment; LTO is not in the filename. Enabling `create_draft_release` creates a draft tag `marble-<source(s)>-r<run>` (`marble-all-r<run>` for all 7 presets, `marble-multi-Nsrc-r<run>` for >2 sources) with the verified flashable ZIPs plus fetched companion manager APK(s) and `sidex15/susfs4ksu-module` zip (also recoverable from any past run via `release-from-run.yml`) without rebuilding.
 
 **Toolchain:** workflow default is `auto` (preset `recommended_toolchain`, else `android-r416183b`).
 
@@ -54,7 +54,7 @@ Review `config/susfs-refs.json` and manager SUSFS forks **every 2–4 weeks** or
 
 ## JOBS / ThinLTO overrides
 
-Default: `JOBS=$(nproc)` (all **4 vCPUs** on live `ubuntu-24.04` runners), `THINLTO_JOBS=2` (passed via make-line `LD=` wrapper so Linux 5.10 does not override it under `LLVM=1`). Optional cap/override:
+Default: `JOBS=$(nproc)` (all **4 vCPUs** on live `ubuntu-24.04` runners), `THINLTO_JOBS=${JOBS}` (passed via make-line `LD=` wrapper so Linux 5.10 does not override it under `LLVM=1`). Optional cap/override:
 
 ```bash
 JOBS_CAP=2 THINLTO_JOBS=2

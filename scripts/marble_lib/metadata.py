@@ -25,6 +25,7 @@ from .common import (
     RE_MGR_SUPPORTED,
     RE_MGR_TAG,
     RE_MGR_VERSION,
+    RE_SHA256,
     _unquote_shell_value,
     die,
     emit_error,
@@ -148,6 +149,85 @@ def cmd_parse_manager_log(_args: argparse.Namespace) -> int:
         emit_warning(f"Manager build metadata not found in {build_log}")
     return 0
 
+# ── validate-build-info ──────────────────────────────────────────────────────
+
+REQUIRED_BUILD_INFO_SECTIONS = (
+    "source",
+    "workflow",
+    "compiler",
+    "runner",
+    "cache",
+    "build",
+    "manager",
+    "susfs",
+    "artifact",
+)
+
+
+def validate_build_info_data(data: dict[str, Any]) -> None:
+    if not isinstance(data, dict):
+        raise ValueError("build-info.json root must be a JSON object")
+
+    issues: list[str] = []
+    for section in REQUIRED_BUILD_INFO_SECTIONS:
+        if not isinstance(data.get(section), dict):
+            issues.append(f"missing or invalid object section '{section}'")
+
+    source = data.get("source") if isinstance(data.get("source"), dict) else {}
+    manager = data.get("manager") if isinstance(data.get("manager"), dict) else {}
+    susfs = data.get("susfs") if isinstance(data.get("susfs"), dict) else {}
+    artifact = data.get("artifact") if isinstance(data.get("artifact"), dict) else {}
+
+    for sec_name, sec_obj, key in (
+        ("source", source, "repo"),
+        ("source", source, "commit"),
+        ("artifact", artifact, "zip_name"),
+    ):
+        value = sec_obj.get(key)
+        if not isinstance(value, str) or not value.strip():
+            issues.append(f"'{sec_name}.{key}' must be a non-empty string")
+
+    zip_sha = artifact.get("zip_sha256")
+    if zip_sha not in (None, ""):
+        if not isinstance(zip_sha, str) or not RE_SHA256.match(zip_sha):
+            issues.append(f"'artifact.zip_sha256' must be a valid 64-char hex SHA-256, got {zip_sha!r}")
+
+    if not isinstance(susfs.get("enabled"), bool):
+        issues.append("'susfs.enabled' must be a boolean")
+
+    if not isinstance(source.get("config_fragments"), list):
+        issues.append("'source.config_fragments' must be a list")
+
+    mgr_build = manager.get("build")
+    if not isinstance(mgr_build, dict) or not isinstance(mgr_build.get("supported"), list):
+        issues.append("'manager.build.supported' must be a list")
+
+    if issues:
+        raise ValueError("; ".join(issues))
+
+
+def cmd_validate_build_info(args: argparse.Namespace) -> int:
+    if getattr(args, "path", None):
+        target = Path(args.path)
+    else:
+        marble_env = load_env(DEFAULT_MARBLE_ENV)
+        target = _resolve_release_dir(marble_env) / "build-info.json"
+
+    if not target.is_file():
+        die(f"build-info.json not found: {target}")
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError) as exc:
+        die(f"Failed to read {target}: {exc}")
+    try:
+        validate_build_info_data(data)
+    except ValueError as exc:
+        die(f"Invalid build-info.json ({target}): {exc}")
+
+    print(f"Validated {target}")
+    return 0
+
+
 # ── write-build-info ─────────────────────────────────────────────────────────
 
 
@@ -220,6 +300,8 @@ def cmd_write_build_info(_args: argparse.Namespace) -> int:
             "quality_channel": info.get("quality_channel", ""),
             "quality_label": info.get("quality_label", ""),
             "scope": info.get("build_scope", ""),
+            "date_epoch": info.get("source_date_epoch", ""),
+            "timestamp": info.get("build_timestamp", ""),
         },
         "manager": {
             "name": info.get("manager", ""),
@@ -256,6 +338,11 @@ def cmd_write_build_info(_args: argparse.Namespace) -> int:
         },
     }
 
+    try:
+        validate_build_info_data(data)
+    except ValueError as exc:
+        die(f"Generated invalid build-info.json ({json_path}): {exc}")
+
     json_path.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
     print(f"Wrote {json_path}")
     return 0
@@ -274,8 +361,11 @@ def cmd_check_docs(_args: argparse.Namespace) -> int:
             issues.append(f"Missing documentation file: {doc}")
             continue
         text = doc.read_text(encoding="utf-8", errors="replace")
-        if re.search(r"seven source presets", text, re.IGNORECASE):
-            issues.append(f"{doc}: contains stale 'seven source presets' text")
+        preset_count = len(sources)
+        if preset_count != 7 and re.search(r"\b(?:seven|7) source presets\b", text, re.IGNORECASE):
+            issues.append(
+                f"{doc}: mentions 7/seven source presets, but config/kernel-sources.json has {preset_count}"
+            )
         for preset_id in sorted(sources):
             if preset_id not in text:
                 issues.append(f"{doc}: missing kernel source preset ID '{preset_id}'")

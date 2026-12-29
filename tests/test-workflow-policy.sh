@@ -1026,4 +1026,66 @@ grep -Fq '.marble-source-commit' scripts/resolve-refs.sh || {
   exit 1
 }
 
+# Companion assets, diagnostics, reproducibility, and recovery workflow invariants
+for comp_inv in \
+  'fetch-companions:' \
+  'marble-companion-apks-r' \
+  'marble-companion-susfs-r' \
+  'COMPANION_ARTIFACTS_DIR: companion-artifacts' \
+  'source_date_epoch' \
+  'kbuild_build_timestamp'
+do
+  grep -Fq "${comp_inv}" "${matrix}" || {
+    echo "FAIL: build-matrix.yml missing companion/timestamp invariant: ${comp_inv}" >&2
+    exit 1
+  }
+done
+
+for core_inv in \
+  'fragment-check.txt' \
+  'id: upload-flash' \
+  'artifact-url' \
+  'artifact-digest' \
+  'Collect failure diagnostics' \
+  'marble-diag-' \
+  'FINASU_CERT_SIZE' \
+  'SOURCE_DATE_EPOCH'
+do
+  grep -Fq "${core_inv}" "${core}" || {
+    echo "FAIL: build-core.yml missing diagnostics/companion invariant: ${core_inv}" >&2
+    exit 1
+  }
+done
+
+release_from_run=".github/workflows/release-from-run.yml"
+[[ -f "${release_from_run}" ]] || {
+  echo "FAIL: release-from-run.yml is missing" >&2
+  exit 1
+}
+for rfr_inv in \
+  'run_id:' \
+  'include_companions:' \
+  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' \
+  'prepare-promoted-release.sh' \
+  'gh release create'
+do
+  grep -Fq "${rfr_inv}" "${release_from_run}" || {
+    echo "FAIL: release-from-run.yml missing invariant: ${rfr_inv}" >&2
+    exit 1
+  }
+done
+
+grep -Fq 'check_susfs_inline.sh' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh should run FinaSU check_susfs_inline.sh after SUSFS patching" >&2
+  exit 1
+}
+if grep -Fq 'check_susfs_inline.sh' scripts/patch-manager.sh; then
+  echo "FAIL: patch-manager.sh must not run check_susfs_inline.sh before apply-susfs.sh" >&2
+  exit 1
+fi
+if grep -Fq 'WildKernels-style' scripts/build-kernel.sh; then
+  echo "FAIL: stale WildKernels-style comment should be removed from build-kernel.sh" >&2
+  exit 1
+fi
+
 echo "Workflow policy tests passed"

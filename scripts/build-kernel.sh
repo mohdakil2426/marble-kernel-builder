@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "${script_dir}/.." && pwd)"
+
 source config/marble.env
 
 KERNEL_DIR="${KERNEL_DIR:-kernel-source}"
@@ -33,6 +36,24 @@ if [[ -z "${KBUILD_BUILD_TIMESTAMP:-}" ]]; then
     if [[ -n "${git_timestamp}" ]]; then
       export KBUILD_BUILD_TIMESTAMP="${git_timestamp}"
     fi
+  fi
+fi
+if [[ -n "${SOURCE_DATE_EPOCH:-}" ]]; then
+  export SOURCE_DATE_EPOCH
+else
+  derived_epoch=""
+  if [[ -n "${SOURCE_COMMIT_TIMESTAMP:-}" ]]; then
+    if [[ "${SOURCE_COMMIT_TIMESTAMP}" =~ ^[0-9]+$ ]]; then
+      derived_epoch="${SOURCE_COMMIT_TIMESTAMP}"
+    elif command -v date >/dev/null 2>&1; then
+      derived_epoch="$(date -u -d "${SOURCE_COMMIT_TIMESTAMP}" +%s 2>/dev/null || true)"
+    fi
+  fi
+  if [[ -z "${derived_epoch}" ]]; then
+    derived_epoch="$(git log -1 --format=%ct 2>/dev/null || true)"
+  fi
+  if [[ "${derived_epoch}" =~ ^[0-9]+$ ]]; then
+    export SOURCE_DATE_EPOCH="${derived_epoch}"
   fi
 fi
 export CCACHE_DIR="${CCACHE_DIR:-${HOME}/.ccache}"
@@ -123,6 +144,72 @@ if [[ "${MANAGER}" != "none" ]]; then
 fi
 if [[ "${ENABLE_SUSFS}" == "true" ]]; then
   scripts/config --file "${OUT_DIR}/.config" -d KSU_TRACEPOINT_HOOK -d KSU_MANUAL_HOOK -e KSU_SUSFS
+  susfs_opts=(
+    KSU_SUSFS_SUS_PATH
+    KSU_SUSFS_SUS_MOUNT
+    KSU_SUSFS_AUTO_ADD_SUS_KSU_DEFAULT_MOUNT
+    KSU_SUSFS_AUTO_ADD_SUS_BIND_MOUNT
+    KSU_SUSFS_SUS_KSTAT
+    KSU_SUSFS_AUTO_ADD_TRY_UMOUNT_FOR_BIND_MOUNT
+    KSU_SUSFS_SUS_OVERLAYFS
+    KSU_SUSFS_TRY_UMOUNT
+    KSU_SUSFS_ENABLE_LOG
+    KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
+    KSU_SUSFS_SPOOF_UNAME
+    KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+    KSU_SUSFS_OPEN_REDIRECT
+    KSU_SUSFS_SUS_MAP
+  )
+  for opt in "${susfs_opts[@]}"; do
+    scripts/config --file "${OUT_DIR}/.config" -e "${opt}" || true
+  done
+  manager_kconfig=""
+  for candidate in \
+    KernelSU/kernel/Kconfig \
+    KernelSU-Next/kernel/Kconfig \
+    SukiSU-Nova/kernel/Kconfig \
+    BakaSU/kernel/Kconfig \
+    FinaSU/kernel/Kconfig \
+    SukiSU-Ultra/kernel/Kconfig \
+    SukiSU/kernel/Kconfig \
+    ReSukiSU/kernel/Kconfig \
+    drivers/kernelsu/Kconfig; do
+    if [[ -f "${candidate}" ]]; then
+      manager_kconfig="${candidate}"
+      break
+    fi
+  done
+  if [[ -n "${manager_kconfig}" ]] && grep -qE '^config[[:space:]]+KSU_SUSFS_PRIORITY_UID_FILTER([[:space:]]|$)' "${manager_kconfig}"; then
+    scripts/config --file "${OUT_DIR}/.config" -e KSU_SUSFS_PRIORITY_UID_FILTER || true
+  fi
+  if [[ "${MANAGER}" == "finasu" ]]; then
+    # Run check_susfs_inline.sh here (after apply-susfs.sh has patched the kernel tree)
+    # so KSU_HOOK_SUSFS_INLINE reflects the actual patched source, not the pre-SUSFS tree.
+    finasu_inline_check=""
+    for candidate in FinaSU/kernel/tools/check_susfs_inline.sh KernelSU/kernel/tools/check_susfs_inline.sh drivers/kernelsu/tools/check_susfs_inline.sh; do
+      if [[ -f "${candidate}" ]]; then
+        finasu_inline_check="${candidate}"
+        break
+      fi
+    done
+    finasu_use_inline="false"
+    if [[ -n "${finasu_inline_check}" ]]; then
+      if bash "${finasu_inline_check}" . >> "${RELEASE_DIR}/build.log" 2>&1; then
+        finasu_use_inline="true"
+      else
+        echo "::warning::FinaSU check_susfs_inline.sh reported unsupported inline hooks (keeping Tracepoint)" | tee -a "${RELEASE_DIR}/build.log"
+      fi
+    elif [[ -n "${FINASU_INLINE_HOOK_FLAG:-}" && -f "${FINASU_INLINE_HOOK_FLAG}" && "$(tr -d '[:space:]' < "${FINASU_INLINE_HOOK_FLAG}")" == "true" ]]; then
+      finasu_use_inline="true"
+    fi
+    if [[ "${finasu_use_inline}" == "true" ]]; then
+      echo "FinaSU inline hook check passed; enabling KSU_HOOK_SUSFS_INLINE" | tee -a "${RELEASE_DIR}/build.log"
+      scripts/config --file "${OUT_DIR}/.config" -d KSU_HOOK_TRACEPOINT -e KSU_HOOK_SUSFS_INLINE || true
+    else
+      echo "FinaSU keeping KSU_HOOK_TRACEPOINT" | tee -a "${RELEASE_DIR}/build.log"
+      scripts/config --file "${OUT_DIR}/.config" -d KSU_HOOK_SUSFS_INLINE -e KSU_HOOK_TRACEPOINT || true
+    fi
+  fi
 fi
 
 # Apply selectable Clang LTO for all presets (including gki_fragments / Melt).
@@ -183,6 +270,16 @@ case "${LTO}" in
     ;;
 esac
 
+if ! python3 "${script_dir}/marble.py" verify-fragment \
+  --config "${OUT_DIR}/.config" \
+  --fragments "${CONFIG_FRAGMENTS:-}" \
+  --kernel-dir "." \
+  --manager "${MANAGER}" \
+  --enable-susfs "${ENABLE_SUSFS}" \
+  --out "${RELEASE_DIR}/fragment-check.txt"; then
+  echo "::warning::verify-fragment reported config drift; see ${RELEASE_DIR}/fragment-check.txt" >&2
+fi
+
 targets=(Image)
 if [[ "${BUILD_SCOPE}" == "full" ]]; then
   targets+=(modules dtbs)
@@ -196,7 +293,7 @@ if [[ "${LTO}" == "thin" ]]; then
     echo "::warning::Invalid THINLTO_JOBS='${THINLTO_JOBS}'; defaulting to ${JOBS}." >&2
     THINLTO_JOBS="${JOBS}"
   fi
-  # WildKernels-style durable ThinLTO cache (restored/saved by the workflow when present).
+  # Durable ThinLTO cache (restored/saved by the workflow when present).
   THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR:-${HOME}/.cache/thinlto}"
   mkdir -p "${THINLTO_CACHE_DIR}"
   if [[ "${RELEASE_DIR}" = /* ]]; then
@@ -262,7 +359,7 @@ fi
   echo "thinlto_cache_bytes=${thinlto_cache_bytes}"
 } > "${RELEASE_DIR}/build-metrics.env"
 
-image_path="${OUT_DIR}/arch/arm64/boot/Image"
+image_path="${OUT_DIR}/arch/${ARCH}/boot/Image"
 if [[ ! -s "${image_path}" ]]; then
   echo "::error::Built Image not found at ${image_path}"
   exit 1
@@ -272,6 +369,11 @@ image_size="$(stat -c%s "${image_path}")"
 if [[ "${image_size}" -lt 5000000 ]]; then
   echo "::error::Built Image is unexpectedly small: ${image_size} bytes"
   exit 1
+fi
+
+if [[ "${ENABLE_SUSFS}" == "true" ]]; then
+  echo "Probing built Image for SUSFS symbols/markers: ${image_path}" | tee -a "${RELEASE_DIR}/build.log"
+  python3 "${script_dir}/marble.py" probe-image-susfs "${image_path}" 2>&1 | tee -a "${RELEASE_DIR}/build.log"
 fi
 
 if command -v file >/dev/null 2>&1; then

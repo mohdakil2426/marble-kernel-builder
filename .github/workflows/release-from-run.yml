@@ -1,0 +1,185 @@
+name: Draft Release From Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Source workflow run ID to draft a release from"
+        required: true
+        type: string
+      build_scope:
+        description: Build target set to release
+        type: choice
+        default: image-only
+        options:
+          - image-only
+          - full
+      include_companions:
+        description: Attach companion APKs and SUSFS module from the source run
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create draft release from run
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate run_id and resolve run metadata
+        id: run-meta
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          if [[ ! "${RUN_ID}" =~ ^[0-9]+$ ]]; then
+            echo "::error::run_id must contain digits only, got: ${RUN_ID}"
+            exit 1
+          fi
+          run_json="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}")"
+          source_run_number="$(jq -r '.run_number // empty' <<<"${run_json}")"
+          source_head_sha="$(jq -r '.head_sha // empty' <<<"${run_json}")"
+          if [[ ! "${source_run_number}" =~ ^[0-9]+$ ]]; then
+            echo "::error::Could not determine numeric run_number for run ${RUN_ID}"
+            exit 1
+          fi
+          if [[ ! "${source_head_sha}" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::warning::Could not determine valid head_sha for run ${RUN_ID}; falling back to GITHUB_SHA"
+            source_head_sha="${GITHUB_SHA}"
+          fi
+          {
+            echo "source_run_number=${source_run_number}"
+            echo "source_head_sha=${source_head_sha}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Checkout builder
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download flash artifacts from run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: marble-flash-*
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: matrix-artifacts
+          merge-multiple: false
+
+      - name: Download companion artifacts from run
+        if: ${{ inputs.include_companions }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: marble-companion-*
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: companion-artifacts
+          merge-multiple: false
+
+      - name: Verify artifacts and prepare release
+        env:
+          BUILD_SCOPE: ${{ inputs.build_scope }}
+          MATRIX_ARTIFACTS_DIR: matrix-artifacts
+          MATRIX_SUMMARY: matrix-summary.md
+          RELEASE_ASSETS_FILE: release-assets.txt
+          COMPANION_ARTIFACTS_DIR: ${{ inputs.include_companions && 'companion-artifacts' || '' }}
+          COMPANION_ASSETS_FILE: companion-assets.txt
+          SOURCE_RUN_NUMBER: ${{ steps.run-meta.outputs.source_run_number }}
+        run: bash scripts/prepare-promoted-release.sh
+
+      - name: Create draft release
+        env:
+          SOURCE_RUN_NUMBER: ${{ steps.run-meta.outputs.source_run_number }}
+          SOURCE_HEAD_SHA: ${{ steps.run-meta.outputs.source_head_sha }}
+          INCLUDE_COMPANIONS: ${{ inputs.include_companions }}
+        run: |
+          set -euo pipefail
+          mapfile -t source_names < <(
+            find matrix-artifacts -type f -name build-info.txt \
+              -exec sed -n 's/^kernel_source=//p' {} + |
+              tr -d '\r' | awk 'NF' | sort -u
+          )
+          if [[ "${#source_names[@]}" -eq 0 ]]; then
+            echo "::error::Could not determine kernel source(s) from build artifacts"
+            exit 1
+          fi
+
+          slug_parts=()
+          for source_name in "${source_names[@]}"; do
+            slug="$(printf '%s' "${source_name}" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//')"
+            if [[ -z "${slug}" ]]; then
+              echo "::error::Invalid kernel source metadata: ${source_name}"
+              exit 1
+            fi
+            slug_parts+=("${slug}")
+          done
+          source_slug="$(IFS=-; printf '%s' "${slug_parts[*]}")"
+
+          total_presets="$(python3 -c "import json; print(len(json.load(open('config/kernel-sources.json',encoding='utf-8'))))")"
+          if (( ${#source_names[@]} >= total_presets )); then
+            tag="marble-all-r${SOURCE_RUN_NUMBER}"
+            display="ALL (${#source_names[@]} sources)"
+          elif (( ${#source_names[@]} > 3 )); then
+            tag="marble-multi-${#source_names[@]}src-r${SOURCE_RUN_NUMBER}"
+            display="${#source_names[@]} sources"
+          else
+            tag="marble-${source_slug}-r${SOURCE_RUN_NUMBER}"
+            if [[ "${#source_names[@]}" -eq 1 ]]; then
+              display="$(python3 -c "import json,sys; p=json.load(open('config/kernel-sources.json',encoding='utf-8')); print(p.get(sys.argv[1],{}).get('display') or sys.argv[1])" "${source_names[0]}")"
+            else
+              display="${#source_names[@]} sources"
+            fi
+          fi
+          if gh release view "${tag}" >/dev/null 2>&1; then
+            echo "::error::Release ${tag} already exists"
+            exit 1
+          fi
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${tag}" >/dev/null 2>&1; then
+            echo "::error::Tag ${tag} already exists"
+            exit 1
+          fi
+
+          mapfile -t release_assets < release-assets.txt
+          if [[ "${#release_assets[@]}" -eq 0 ]]; then
+            echo "::error::No verified ZIP assets were prepared"
+            exit 1
+          fi
+          if [[ "${INCLUDE_COMPANIONS}" == "true" && -f companion-assets.txt ]]; then
+            mapfile -t companion_assets < <(tr -d '\r' < companion-assets.txt | awk 'NF')
+            if (( ${#companion_assets[@]} > 0 )); then
+              release_assets+=("${companion_assets[@]}")
+            fi
+          fi
+
+          # Prefer release notes without CI-only Cache section (written by prepare-promoted-release).
+          notes_file="matrix-summary-release.md"
+          if [[ ! -f "${notes_file}" ]]; then
+            notes_file="matrix-summary.md"
+          fi
+
+          for attempt in 1 2 3; do
+            if gh release create "${tag}" "${release_assets[@]}" \
+              --draft \
+              --target "${SOURCE_HEAD_SHA}" \
+              --title "Marble Kernel · ${display} · r${SOURCE_RUN_NUMBER}" \
+              --notes-file "${notes_file}"; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              echo "::error::Failed to create draft release ${tag} after ${attempt} attempts"
+              exit 1
+            fi
+            sleep $((attempt * 10))
+          done

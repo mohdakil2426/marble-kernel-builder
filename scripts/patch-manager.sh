@@ -4,6 +4,9 @@ set -euo pipefail
 MANAGER="${MANAGER:-none}"
 KERNEL_DIR="${KERNEL_DIR:-kernel-source}"
 
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo_root="$(cd "${script_dir}/.." && pwd)"
+
 if [[ "${MANAGER}" == "none" ]]; then
   echo "No manager selected"
   exit 0
@@ -78,4 +81,39 @@ if [[ "${actual_commit}" != "${manager_commit}" ]]; then
   exit 1
 fi
 echo "Verified ${MANAGER} checkout in ${verified_dir} at ${actual_commit}"
+
+if [[ "${MANAGER}" == "finasu" ]]; then
+  finasu_cert_size="${FINASU_CERT_SIZE:-}"
+  finasu_cert_hash="${FINASU_CERT_HASH:-}"
+  if [[ -z "${finasu_cert_size}" || -z "${finasu_cert_hash}" ]]; then
+    echo "INFO: FINASU_CERT_SIZE/FINASU_CERT_HASH not both set; fetching FinaSU companion metadata"
+    finasu_out="${setup_dir}/finasu.out"
+    mkdir -p "${setup_dir}/finasu"
+    python3 "${script_dir}/marble.py" fetch-companions \
+      --managers finasu \
+      --has-susfs false \
+      --out-dir "${setup_dir}/finasu" \
+      --github-output "${finasu_out}"
+    if [[ -f "${finasu_out}" ]]; then
+      finasu_cert_size="$(sed -nE 's/^finasu_cert_size=//p' "${finasu_out}" | tail -n1 | tr -d '[:space:]')"
+      finasu_cert_hash="$(sed -nE 's/^finasu_cert_hash=//p' "${finasu_out}" | tail -n1 | tr -d '[:space:]')"
+    fi
+  fi
+  if [[ -z "${finasu_cert_size}" || -z "${finasu_cert_hash}" ]]; then
+    echo "::error::Missing FinaSU manager cert size/hash (refusing to ship upstream placeholder cert)" >&2
+    exit 1
+  fi
+
+  finasu_kbuild="${verified_dir}/kernel/Kbuild"
+  if [[ ! -f "${finasu_kbuild}" ]]; then
+    echo "::error::Missing FinaSU Kbuild at ${finasu_kbuild}" >&2
+    exit 1
+  fi
+  python3 "${script_dir}/marble.py" pin-finasu-cert "${finasu_kbuild}" \
+    --size "${finasu_cert_size}" \
+    --hash "${finasu_cert_hash}"
+  python3 "${script_dir}/marble.py" harden-finasu "${verified_dir}" \
+    --enable-susfs "${ENABLE_SUSFS:-false}"
+fi
+
 popd >/dev/null

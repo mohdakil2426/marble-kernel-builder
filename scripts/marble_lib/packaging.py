@@ -32,6 +32,9 @@ from .common import (
     die,
     emit_error,
     emit_warning,
+    format_byte_size,
+    format_kernel_base,
+    format_zip_kernel_segment,
     load_env,
     load_json,
     load_managers_optional,
@@ -53,6 +56,7 @@ def _resolve_packaging_context() -> dict[str, str]:
     caller_rom = os.environ.get("_caller_rom") or os.environ.get("ROM_FAMILY", "")
     caller_pkg = os.environ.get("_caller_pkg") or os.environ.get("PACKAGE_FAMILY", "")
     caller_kver = os.environ.get("_caller_kver") or os.environ.get("KERNEL_VERSION", "")
+    caller_kbase = os.environ.get("_caller_kbase") or os.environ.get("KERNEL_BASE", "")
 
     merged: dict[str, str] = dict(os.environ)
     for key, value in load_env(DEFAULT_MARBLE_ENV).items():
@@ -68,6 +72,8 @@ def _resolve_packaging_context() -> dict[str, str]:
 
     kernel_source = caller_source or merged.get("KERNEL_SOURCE") or "melt"
     rom_family = caller_rom or merged.get("ROM_FAMILY") or ""
+    presets = load_json(DEFAULT_SOURCES_JSON) if DEFAULT_SOURCES_JSON.is_file() else None
+    preset_entry = (presets.get(kernel_source) or {}) if presets is not None else {}
 
     if caller_pkg:
         package_family = "LOS" if caller_pkg.upper() == "LOS" else "MELT"
@@ -77,9 +83,8 @@ def _resolve_packaging_context() -> dict[str, str]:
         package_family = "LOS" if ks_env["PACKAGE_FAMILY"].upper() == "LOS" else "MELT"
     elif ks_env.get("ROM_FAMILY"):
         package_family = derive_package_family(ks_env["ROM_FAMILY"])
-    elif DEFAULT_SOURCES_JSON.is_file():
-        presets = load_json(DEFAULT_SOURCES_JSON)
-        preset_rom = str((presets.get(kernel_source) or {}).get("rom_family") or "")
+    elif presets is not None:
+        preset_rom = str(preset_entry.get("rom_family") or "")
         package_family = derive_package_family(preset_rom)
     else:
         package_family = derive_package_family(rom_family)
@@ -129,7 +134,15 @@ def _resolve_packaging_context() -> dict[str, str]:
 
     source_token = sanitize_token(kernel_source) or "melt"
     kernel_version = resolve_kernel_version(kernel_dir, caller_kver)
-    kver_segment = f"_kver-{kernel_version}" if kernel_version else ""
+    preset_kbase = str(preset_entry.get("kernel_base") or "")
+    kernel_base = (
+        caller_kbase
+        or ks_env.get("KERNEL_BASE")
+        or preset_kbase
+        or format_kernel_base({"kernel_source": kernel_source, "kernel_version": kernel_version})
+    )
+    seg = format_zip_kernel_segment(kernel_base, kernel_version)
+    kver_segment = f"_{seg}" if seg else ""
 
     zip_name = (
         f"AK3_marble_{package_family}_{source_token}{kver_segment}"
@@ -139,6 +152,7 @@ def _resolve_packaging_context() -> dict[str, str]:
     return {
         "package_family": package_family,
         "kernel_source": kernel_source,
+        "kernel_base": kernel_base,
         "kernel_version": kernel_version,
         "manager_banner": manager_banner,
         "susfs_banner": susfs_banner,
@@ -294,6 +308,122 @@ def cmd_audit_zip(_args: argparse.Namespace) -> int:
 # ── prepare-release ──────────────────────────────────────────────────────────
 
 
+def _write_lines_atomic(target: Path, lines: list[str]) -> None:
+    if target.parent and str(target.parent) != ".":
+        target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", newline="\n", dir=target.parent or ".", delete=False
+    ) as tmp_fh:
+        tmp_path = Path(tmp_fh.name)
+        if lines:
+            tmp_fh.write("\n".join(lines) + "\n")
+    tmp_path.replace(target)
+
+
+def _validate_companion_archive(path: Path, required_entry: str, label: str) -> None:
+    if not path.is_file() or path.stat().st_size == 0:
+        die(f"Companion {label} missing or empty: {path}")
+    try:
+        with zipfile.ZipFile(path, "r") as zf:
+            bad_member = zf.testzip()
+            if bad_member is not None:
+                die(f"Companion {label} failed CRC check on {bad_member}: {path}")
+            names = zf.namelist()
+            if required_entry == "AndroidManifest.xml":
+                has_entry = required_entry in names
+            else:
+                has_entry = any(name.lstrip("./") == required_entry for name in names)
+            if not has_entry:
+                die(f"Companion {label} missing required entry {required_entry}: {path}")
+    except (zipfile.BadZipFile, OSError, zlib.error, RuntimeError) as exc:
+        die(f"Companion {label} failed integrity check: {path} ({exc})")
+
+
+def _iter_companion_files(root: Path, suffix: str) -> list[Path]:
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        cur = Path(dirpath)
+        if (cur / "zip-name.env").is_file():
+            dirnames[:] = []
+            continue
+        dirnames.sort()
+        for name in sorted(filenames):
+            if name.lower().endswith(suffix):
+                found.append(cur / name)
+    return found
+
+
+def _render_companion_manifest_section(companion_dir: Path) -> str:
+    manifests = _iter_companion_files(companion_dir, "manifest.json")
+    rows: list[str] = []
+    for manifest_path in manifests:
+        if manifest_path.name != "manifest.json":
+            continue
+        try:
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError) as exc:
+            die(f"Invalid companion manifest.json at {manifest_path}: {exc}")
+        if not isinstance(payload, dict):
+            die(f"Expected JSON object in companion manifest: {manifest_path}")
+
+        for entry in payload.get("apks") or []:
+            if not isinstance(entry, dict):
+                continue
+            item = str(entry.get("display") or entry.get("manager") or "—")
+            tag = str(entry.get("tag") or "—")
+            filename = str(entry.get("filename") or "—")
+            size_val = entry.get("size_bytes")
+            size_cell = format_byte_size(int(size_val)) if isinstance(size_val, int) or str(size_val or "").isdigit() else "—"
+            digest = str(entry.get("sha256") or "—")
+            rows.append(f"| Manager APK | **{item}** | `{tag}` | `{filename}` | {size_cell} | `{digest}` |")
+
+        mod = payload.get("susfs_module")
+        if isinstance(mod, dict):
+            item = str(mod.get("display") or mod.get("manager") or "susfs4ksu-module")
+            tag = str(mod.get("tag") or "—")
+            filename = str(mod.get("filename") or "—")
+            size_val = mod.get("size_bytes")
+            size_cell = format_byte_size(int(size_val)) if isinstance(size_val, int) or str(size_val or "").isdigit() else "—"
+            digest = str(mod.get("sha256") or "—")
+            rows.append(f"| SUSFS Module | **{item}** | `{tag}` | `{filename}` | {size_cell} | `{digest}` |")
+
+    if not rows:
+        return ""
+    return "\n".join(
+        [
+            "",
+            "---",
+            "",
+            "## Companion Manager APKs & SUSFS Module",
+            "",
+            "| Kind | Item | Tag | File | Size | SHA-256 |",
+            "|:---|:---|:---|:---|:---:|:---|",
+            *rows,
+            "",
+        ]
+    )
+
+
+def _collect_companion_assets(companion_dir: Path) -> tuple[list[str], str]:
+    verified: list[str] = []
+    seen: set[str] = set()
+    for apk_path in _iter_companion_files(companion_dir, ".apk"):
+        _validate_companion_archive(apk_path, "AndroidManifest.xml", "APK")
+        resolved = str(apk_path.resolve())
+        if resolved not in seen:
+            seen.add(resolved)
+            verified.append(resolved)
+            print(f"{apk_path.name}: OK")
+    for mod_path in _iter_companion_files(companion_dir, ".zip"):
+        _validate_companion_archive(mod_path, "module.prop", "SUSFS module ZIP")
+        resolved = str(mod_path.resolve())
+        if resolved not in seen:
+            seen.add(resolved)
+            verified.append(resolved)
+            print(f"{mod_path.name}: OK")
+    return verified, _render_companion_manifest_section(companion_dir)
+
+
 def cmd_prepare_release(_args: argparse.Namespace) -> int:
     artifacts_dir = Path(os.environ.get("MATRIX_ARTIFACTS_DIR") or "matrix-artifacts")
     summary_path = Path(os.environ.get("MATRIX_SUMMARY") or "matrix-summary.md")
@@ -312,7 +442,7 @@ def cmd_prepare_release(_args: argparse.Namespace) -> int:
     ):
         artifact_dirs.append(artifacts_dir)
     for child in sorted(artifacts_dir.iterdir(), key=lambda p: p.name):
-        if child.is_dir():
+        if child.is_dir() and (child / "zip-name.env").is_file():
             artifact_dirs.append(child)
 
     if not artifact_dirs:
@@ -400,20 +530,25 @@ def cmd_prepare_release(_args: argparse.Namespace) -> int:
         release_notes_path = Path("matrix-summary-release.md")
 
     release_notes = strip_cache_section(summary_text)
+    companion_dir_str = os.environ.get("COMPANION_ARTIFACTS_DIR", "").strip()
+    companion_assets: list[str] | None = None
+    if companion_dir_str:
+        companion_dir = Path(companion_dir_str)
+        if companion_dir.is_dir():
+            companion_assets, companion_section = _collect_companion_assets(companion_dir)
+            if companion_section:
+                release_notes = release_notes.rstrip("\n") + "\n" + companion_section
+            companion_assets_file = Path(os.environ.get("COMPANION_ASSETS_FILE") or "companion-assets.txt")
+            _write_lines_atomic(companion_assets_file, companion_assets)
+            print(f"Prepared {len(companion_assets)} verified companion asset(s)")
+
     if RE_CACHE_LEAK.search(release_notes):
         die(f"Cache section leaked into release notes file {release_notes_path}")
     if release_notes_path.parent and str(release_notes_path.parent) != ".":
         release_notes_path.parent.mkdir(parents=True, exist_ok=True)
     release_notes_path.write_text(release_notes, encoding="utf-8", newline="\n")
 
-    if assets_file.parent and str(assets_file.parent) != ".":
-        assets_file.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(
-        "w", encoding="utf-8", newline="\n", dir=assets_file.parent or ".", delete=False
-    ) as tmp_fh:
-        tmp_path = Path(tmp_fh.name)
-        tmp_fh.write("\n".join(verified_assets) + "\n")
-    tmp_path.replace(assets_file)
+    _write_lines_atomic(assets_file, verified_assets)
 
     print(f"Prepared {len(verified_assets)} verified release ZIP(s)")
     print(f"Release notes (no CI cache section): {release_notes_path}")

@@ -88,6 +88,22 @@ on:
         required: false
         type: string
         default: ""
+      source_date_epoch:
+        required: false
+        type: string
+        default: ""
+      kbuild_build_timestamp:
+        required: false
+        type: string
+        default: ""
+      finasu_cert_size:
+        required: false
+        type: string
+        default: ""
+      finasu_cert_hash:
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build:
@@ -777,6 +793,10 @@ jobs:
             ${{ steps.cache-context.outputs.thinlto_prefix }}-
 
       - name: Prepare manager & SUSFS
+        env:
+          FINASU_CERT_SIZE: ${{ inputs.finasu_cert_size }}
+          FINASU_CERT_HASH: ${{ inputs.finasu_cert_hash }}
+          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
         run: |
           set -euo pipefail
           bash scripts/patch-manager.sh
@@ -785,6 +805,9 @@ jobs:
 
       - name: Build kernel
         id: build-step
+        env:
+          SOURCE_DATE_EPOCH: ${{ inputs.source_date_epoch }}
+          KBUILD_BUILD_TIMESTAMP: ${{ inputs.kbuild_build_timestamp }}
         run: |
           set -euo pipefail
           thinlto_dir="/home/runner/.cache/thinlto"
@@ -970,6 +993,7 @@ jobs:
           echo "all_caches_exact_hit=${all_caches_exact_hit}" >> "$GITHUB_OUTPUT"
 
       - name: Upload flashable artifact
+        id: upload-flash
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.pkg.outputs.name }}
@@ -984,10 +1008,92 @@ jobs:
             kernel-source/release/build-info.json
             kernel-source/release/summary.md
             kernel-source/release/zip-audit.txt
+            kernel-source/release/fragment-check.txt
             kernel-source/release/ccache-stats.txt
             kernel-source/release/zip-name.env
             kernel-source/release/dtbs.tar.gz
             kernel-source/release/modules.tar.gz
+
+      - name: Record artifact metadata
+        if: ${{ steps.upload-flash.outcome == 'success' }}
+        env:
+          ARTIFACT_NAME: ${{ steps.pkg.outputs.name }}
+          ARTIFACT_URL: ${{ steps.upload-flash.outputs.artifact-url }}
+          ARTIFACT_DIGEST: ${{ steps.upload-flash.outputs.artifact-digest }}
+        run: |
+          {
+            echo "### Uploaded artifact"
+            echo "- Name: \`${ARTIFACT_NAME}\`"
+            if [[ -n "${ARTIFACT_URL}" ]]; then
+              echo "- URL: ${ARTIFACT_URL}"
+            fi
+            if [[ -n "${ARTIFACT_DIGEST}" ]]; then
+              echo "- Digest: \`${ARTIFACT_DIGEST}\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Collect before Pack cache bundle deletes kernel-source/out.
+      - name: Collect failure diagnostics
+        if: ${{ failure() }}
+        run: |
+          set -euo pipefail
+          diag_dir="build-diagnostics"
+          rm -rf "${diag_dir}"
+          mkdir -p "${diag_dir}"
+
+          for pair in \
+            "kernel-source/release/build.log:build.log" \
+            "kernel-source/release/fragment-check.txt:fragment-check.txt" \
+            "kernel-source/release/ccache-stats.txt:ccache-stats.txt" \
+            "kernel-source/out/.config:built.config"
+          do
+            src="${pair%%:*}"
+            dst="${pair#*:}"
+            if [[ -f "${src}" ]]; then
+              cp -f "${src}" "${diag_dir}/${dst}"
+            fi
+          done
+
+          df -h > "${diag_dir}/df.txt" 2>&1 || true
+
+          if [[ -d kernel-source && -f scripts/marble.py ]]; then
+            while IFS= read -r rej_rel; do
+              rej_rel="${rej_rel%$'\r'}"
+              [[ -n "${rej_rel}" ]] || continue
+              case "${rej_rel}" in
+                /*|*".."*) continue ;;
+                kernel-source/*)
+                  src_rej="${rej_rel}"
+                  rel_dst="${rej_rel#kernel-source/}"
+                  ;;
+                *)
+                  src_rej="kernel-source/${rej_rel}"
+                  rel_dst="${rej_rel}"
+                  ;;
+              esac
+              if [[ -f "${src_rej}" ]]; then
+                mkdir -p "${diag_dir}/rej/$(dirname "${rel_dst}")"
+                cp -f "${src_rej}" "${diag_dir}/rej/${rel_dst}"
+              fi
+              orig_rel="${rel_dst%.rej}"
+              src_orig="kernel-source/${orig_rel}"
+              if [[ "${orig_rel}" != "${rel_dst}" && -f "${src_orig}" ]]; then
+                mkdir -p "${diag_dir}/rej/$(dirname "${orig_rel}")"
+                cp -f "${src_orig}" "${diag_dir}/rej/${orig_rel}"
+              fi
+            done < <(python3 scripts/marble.py list-untracked-rej kernel-source 2>/dev/null || true)
+          fi
+
+      - name: Upload failure diagnostics
+        if: ${{ failure() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marble-diag-${{ inputs.artifact_label }}-r${{ github.run_number }}
+          overwrite: true
+          path: build-diagnostics/
+          retention-days: 14
+          if-no-files-found: warn
 
       # Object caches: save even when the build fails (e.g. partial compile then OOM),
       # never on cancel. Exact GHA keys are immutable so only save when no exact hit occurred.

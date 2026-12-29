@@ -843,7 +843,7 @@ class TestPackageNameAndBanner(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertEqual(
                 proc.stdout.strip(),
-                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip",
+                "AK3_marble_LOS_lineageos-23.2_android12-5.10-269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip",
             )
 
     def test_explicit_package_family_beats_stale_env_file(self) -> None:
@@ -871,7 +871,7 @@ class TestPackageNameAndBanner(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertEqual(
                 proc.stdout.strip(),
-                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_noroot_r12.zip",
+                "AK3_marble_LOS_lineageos-23.2_android12-5.10-269_noroot_r12.zip",
             )
 
     def test_banner_includes_kernel_version_without_ascii_art(self) -> None:
@@ -1039,7 +1039,7 @@ class TestWriteBuildInfo(unittest.TestCase):
             )
             (release_dir / "zip-name.env").write_text(
                 "zip_name=AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-code35354_susfs-v2.2.0_r77.zip\n"
-                "zip_sha256=abc123\n"
+                "zip_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
                 "zip_size_bytes=18432000\n",
                 encoding="utf-8",
             )
@@ -1079,7 +1079,7 @@ class TestWriteBuildInfo(unittest.TestCase):
             )
             self.assertIs(data["susfs"]["enabled"], True)
             self.assertEqual(data["susfs"]["reported_version"], "v2.2.0")
-            self.assertEqual(data["artifact"]["zip_sha256"], "abc123")
+            self.assertEqual(data["artifact"]["zip_sha256"], "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
             self.assertEqual(str(data["artifact"]["zip_size_bytes"]), "18432000")
 
             # Extended Phase 3 keys
@@ -1305,7 +1305,7 @@ class TestCommonHelpers(unittest.TestCase):
             release_dir = case_dir / "release"
             release_dir.mkdir(parents=True)
             (release_dir / "zip-name.env").write_text(
-                "zip_name=AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r11.zip\nzip_sha256=deadbeef\n",
+                "zip_name=AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r11.zip\nzip_sha256=deadbeef\n",
                 encoding="utf-8",
             )
             (release_dir / "build-info.txt").write_text(
@@ -1353,7 +1353,7 @@ class TestCommonHelpers(unittest.TestCase):
                 manager_commit="",
                 build_code="",
                 build_name="",
-                zip_name="AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r11.zip",
+                zip_name="AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r11.zip",
                 enable_susfs="false",
                 susfs_commit="",
             )
@@ -1392,6 +1392,7 @@ class TestCommonHelpers(unittest.TestCase):
             (release_dir / "build-info.txt").write_text(
                 "\n".join([
                     "source_repo=mohdakil2426/android_kernel_xiaomi_marble",
+                    "source_commit=3673961d444b5e2b879be97a161241243d543bd2",
                     "cache_backend=gha",
                     "cache_restore_tier=miss",
                     "zip_size_bytes=123",
@@ -1399,7 +1400,7 @@ class TestCommonHelpers(unittest.TestCase):
                 encoding="utf-8",
             )
             (release_dir / "zip-name.env").write_text(
-                "zip_name=test.zip\nzip_sha256=abc\nzip_size_bytes=18432000\n",
+                "zip_name=test.zip\nzip_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nzip_size_bytes=18432000\n",
                 encoding="utf-8",
             )
             proc = _run_marble("write-build-info", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
@@ -1569,7 +1570,7 @@ class TestExtraGuardsAndSummaries(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
             self.assertEqual(
                 proc.stdout.strip(),
-                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_noroot_r15.zip",
+                "AK3_marble_LOS_lineageos-23.2_android12-5.10-269_noroot_r15.zip",
             )
 
             # Verify RELEASE_DIR env overrides config/marble.env default via setdefault in packaging.py.
@@ -1751,6 +1752,267 @@ class TestCheckDocs(unittest.TestCase):
     def test_check_docs_passes(self) -> None:
         proc = _run_marble("check-docs")
         self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+
+class TestCompanionsAndSusfsCompat(unittest.TestCase):
+    def test_format_zip_kernel_segment_and_finasu_regexes(self) -> None:
+        if str(REPO_ROOT / "scripts") not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from marble_lib.common import (
+            RE_MGR_SIG_HASH,
+            RE_MGR_SIG_SIZE,
+            RE_MGR_TAG,
+            RE_MGR_VERSION,
+            format_zip_kernel_segment,
+        )
+
+        self.assertEqual(format_zip_kernel_segment("android12-5.10", "5.10.269"), "android12-5.10-269")
+        self.assertEqual(format_zip_kernel_segment("android15-6.6", "6.6.166"), "android15-6.6-166")
+        self.assertEqual(format_zip_kernel_segment("", "5.10.276"), "android12-5.10-276")
+        self.assertEqual(format_zip_kernel_segment("", "6.6.166"), "android15-6.6-166")
+        self.assertEqual(format_zip_kernel_segment("android13-5.10", "5.10.276"), "android13-5.10-276")
+        self.assertEqual(format_zip_kernel_segment("android12-5.10", ""), "")
+
+        self.assertIsNotNone(RE_MGR_VERSION.search("-- FinaSU version: 33467 [v2.2.2]"))
+        self.assertIsNotNone(RE_MGR_TAG.search("-- FinaSU tag: v2.2.2"))
+        self.assertIsNotNone(RE_MGR_SIG_SIZE.search("-- FinaSU Manager signature size: 0x039a"))
+        self.assertIsNotNone(RE_MGR_SIG_HASH.search(f"-- FinaSU Manager signature hash: {'a' * 64}"))
+
+    def test_pin_finasu_cert_idempotent_and_rejects_drift(self) -> None:
+        if str(REPO_ROOT / "scripts") not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from marble_lib.companions import pin_finasu_cert
+
+        digest = "b" * 64
+        with tempfile.TemporaryDirectory() as tmp:
+            kbuild = Path(tmp) / "Kbuild"
+            kbuild.write_text(
+                "ifndef KSU_EXPECTED_SIZE\n"
+                "KSU_EXPECTED_SIZE := 0x033b\n"
+                "endif\n"
+                "ifndef KSU_EXPECTED_HASH\n"
+                "KSU_EXPECTED_HASH := c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6\n"
+                "endif\n"
+                "ifndef KSU_PRESET_MANAGER_MASK\n"
+                "KSU_PRESET_MANAGER_MASK := 0xff\n"
+                "endif\n",
+                encoding="utf-8",
+            )
+            pin_finasu_cert(kbuild, "0x03aa", digest)
+            text = kbuild.read_text(encoding="utf-8")
+            self.assertIn("KSU_EXPECTED_SIZE := 0x03aa", text)
+            self.assertIn(f"KSU_EXPECTED_HASH := {digest}", text)
+            self.assertIn("KSU_PRESET_MANAGER_MASK := 0x00", text)
+            self.assertNotIn("0x033b", text)
+            # Idempotent re-run with identical values succeeds
+            pin_finasu_cert(kbuild, "0x03aa", digest)
+            # Mismatched re-run fails loudly
+            with self.assertRaises(ValueError):
+                pin_finasu_cert(kbuild, "0x03bb", digest)
+
+    def test_adapt_stat_vfs_statx_arbitrary_label(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            stat_c = tmp_path / "stat.c"
+            patch_in = tmp_path / "in.patch"
+            patch_out = tmp_path / "out.patch"
+            stat_c.write_text(
+                "\terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+                "\tif (error)\n"
+                "\t\tgoto out_follow;\n"
+                "\n"
+                "\tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n",
+                encoding="utf-8",
+            )
+            patch_in.write_text(
+                "diff --git a/fs/stat.c b/fs/stat.c\n"
+                "--- a/fs/stat.c\n"
+                "+++ b/fs/stat.c\n"
+                "@@ -200,4 +200,6 @@\n"
+                " \terror = vfs_getattr(&path, stat, request_mask, flags);\n"
+                "+#ifdef CONFIG_KSU_SUSFS_SUS_KSTAT\n"
+                "+/* hook */\n"
+                " \tstat->mnt_id = real_mount(path.mnt)->mnt_id;\n",
+                encoding="utf-8",
+            )
+            proc = _run_marble("adapt-stat-vfs-statx", str(stat_c), str(patch_in), str(patch_out))
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(proc.stdout.strip(), "adapted")
+            out_text = patch_out.read_text(encoding="utf-8")
+            self.assertIn("@@ -200,7 +200,9 @@", out_text)
+            self.assertIn(" \t\tgoto out_follow;\n", out_text)
+
+    def test_probe_image_susfs_and_verify_fragment(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            img_ok = tmp_path / "Image-ok"
+            img_ok.write_bytes(b"\x00" * 32 + b"SUSFS_v2.4.0" + b"\x00" * 32)
+            proc_ok = _run_marble("probe-image-susfs", str(img_ok))
+            self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr + proc_ok.stdout)
+
+            img_bad = tmp_path / "Image-bad"
+            img_bad.write_bytes(b"\x00" * 64)
+            proc_bad = _run_marble("probe-image-susfs", str(img_bad))
+            self.assertNotEqual(proc_bad.returncode, 0)
+
+            kdir = tmp_path / "kernel"
+            frag_dir = kdir / "arch" / "arm64" / "configs"
+            frag_dir.mkdir(parents=True)
+            (frag_dir / "test.config").write_text(
+                "CONFIG_FOO=y\n"
+                "CONFIG_BAR=y # nocheck\n"
+                "# CONFIG_BAZ is not set\n",
+                encoding="utf-8",
+            )
+            cfg = tmp_path / ".config"
+            cfg.write_text("CONFIG_FOO=y\nCONFIG_BAR=n\n", encoding="utf-8")
+            report = tmp_path / "fragment-check.txt"
+            proc_vf = _run_marble(
+                "verify-fragment",
+                "--config", str(cfg),
+                "--fragments", "test.config",
+                "--kernel-dir", str(kdir),
+                "--out", str(report),
+            )
+            self.assertEqual(proc_vf.returncode, 0, msg=proc_vf.stderr + proc_vf.stdout)
+            self.assertTrue(report.is_file())
+
+    def test_prepare_release_skips_non_flash_and_collects_companions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            matrix_dir = tmp_path / "matrix"
+            case_dir = tmp_path / "kernel"
+            rel_src = _build_zip_fixture(case_dir)
+            flash_dir = matrix_dir / "marble-flash-melt-none-image-only-r7"
+            flash_dir.mkdir(parents=True)
+            (flash_dir / "zip-name.env").write_bytes((rel_src / "zip-name.env").read_bytes())
+            for zp in rel_src.glob("*.zip*"):
+                (flash_dir / zp.name).write_bytes(zp.read_bytes())
+            zip_env = dict(
+                line.split("=", 1)
+                for line in (flash_dir / "zip-name.env").read_text(encoding="utf-8").splitlines()
+                if "=" in line
+            )
+            (flash_dir / f"{zip_env['zip_name']}.sha256").write_text(
+                f"{zip_env['zip_sha256']}  {zip_env['zip_name']}\n",
+                encoding="utf-8",
+            )
+            (flash_dir / "build-info.txt").write_text(
+                "source_repo=mohdakil2426/android_kernel_xiaomi_marble\n"
+                "source_commit=3673961d444b5e2b879be97a161241243d543bd2\n"
+                "kernel_source=melt\n"
+                "manager=none\n"
+                "enable_susfs=false\n"
+                "build_scope=image-only\n",
+                encoding="utf-8",
+            )
+            (flash_dir / "build-info.json").write_text(
+                json.dumps(
+                    {
+                        "source": {
+                            "repo": "mohdakil2426/android_kernel_xiaomi_marble",
+                            "commit": "3673961d444b5e2b879be97a161241243d543bd2",
+                            "config_fragments": [],
+                        },
+                        "workflow": {},
+                        "compiler": {},
+                        "runner": {},
+                        "cache": {},
+                        "build": {"scope": "image-only"},
+                        "manager": {"name": "none", "build": {"supported": []}},
+                        "susfs": {"enabled": False},
+                        "artifact": {
+                            "zip_name": zip_env["zip_name"],
+                            "zip_sha256": zip_env["zip_sha256"],
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # Companion folder inside matrix dir must be ignored cleanly
+            (matrix_dir / "marble-companion-apks-r7").mkdir()
+
+            comp_dir = tmp_path / "companions"
+            apk_dir = comp_dir / "marble-companion-apks-r7"
+            susfs_dir = comp_dir / "marble-companion-susfs-r7"
+            apk_dir.mkdir(parents=True)
+            susfs_dir.mkdir(parents=True)
+            apk_path = apk_dir / "KernelSU_Next_v3.2.0.apk"
+            with zipfile.ZipFile(apk_path, "w") as zf:
+                zf.writestr("AndroidManifest.xml", "<manifest/>")
+            mod_path = susfs_dir / "susfs-module-v1.5.2.zip"
+            with zipfile.ZipFile(mod_path, "w") as zf:
+                zf.writestr("module.prop", "id=susfs4ksu\nversion=v1.5.2\n")
+            (apk_dir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "apks": [
+                            {
+                                "manager": "kernelsu-next",
+                                "display": "KernelSU-Next",
+                                "tag": "v3.2.0",
+                                "filename": apk_path.name,
+                                "size_bytes": apk_path.stat().st_size,
+                                "sha256": hashlib.sha256(apk_path.read_bytes()).hexdigest(),
+                                "url": "https://example.invalid/ksun.apk",
+                            }
+                        ],
+                        "susfs_module": {
+                            "tag": "v1.5.2",
+                            "filename": mod_path.name,
+                            "size_bytes": mod_path.stat().st_size,
+                            "sha256": hashlib.sha256(mod_path.read_bytes()).hexdigest(),
+                            "url": "https://example.invalid/susfs.zip",
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            summary_path = tmp_path / "matrix-summary.md"
+            summary_path.write_text("# Summary\n", encoding="utf-8")
+            release_assets = tmp_path / "release-assets.txt"
+            companion_assets = tmp_path / "companion-assets.txt"
+            proc = _run_marble(
+                "prepare-release",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(matrix_dir),
+                    MATRIX_SUMMARY=str(summary_path),
+                    RELEASE_ASSETS_FILE=str(release_assets),
+                    COMPANION_ARTIFACTS_DIR=str(comp_dir),
+                    COMPANION_ASSETS_FILE=str(companion_assets),
+                    BUILD_SCOPE="image-only",
+                    SOURCE_RUN_NUMBER="7",
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            comp_lines = [ln.strip() for ln in companion_assets.read_text(encoding="utf-8").splitlines() if ln.strip()]
+            self.assertEqual(len(comp_lines), 2)
+            rel_notes = (tmp_path / "matrix-summary-release.md").read_text(encoding="utf-8")
+            self.assertIn("Companion Manager APKs & SUSFS Module", rel_notes)
+            self.assertIn(apk_path.name, rel_notes)
+            self.assertIn(mod_path.name, rel_notes)
+
+    def test_validate_build_info_rejects_bad_sha(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "build-info.json"
+            bad.write_text(
+                json.dumps(
+                    {
+                        "source": {"repo": "a/b", "commit": "abc", "config_fragments": []},
+                        "workflow": {},
+                        "compiler": {},
+                        "runner": {},
+                        "cache": {},
+                        "build": {},
+                        "manager": {"build": {"supported": []}},
+                        "susfs": {"enabled": False},
+                        "artifact": {"zip_name": "test.zip", "zip_sha256": "not-a-sha"},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            proc = _run_marble("validate-build-info", str(bad))
+            self.assertNotEqual(proc.returncode, 0)
 
 
 if __name__ == "__main__":

@@ -22,10 +22,12 @@ manager_build_version_name=v1.0.0-177b0144@main
 manager_supported_line=KernelSU Official,KOWSU,BakaSU
 enable_susfs=true
 susfs_reported_version=v2.2.0
+source_date_epoch=1798537600
+build_timestamp=Tue, 29 Dec 2026 09:46:40 +0000
 INFO
 cat > "${release_dir}/zip-name.env" <<'ENV'
-zip_name=AK3_marble_MELT_melt_bakasu-v1.0.0-code35354_susfs-v2.2.0_r7.zip
-zip_sha256=abc123
+zip_name=AK3_marble_MELT_melt_android12-5.10-266_bakasu-v1.0.0-code35354_susfs-v2.2.0_r7.zip
+zip_sha256=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 ENV
 
 KERNEL_DIR="${tmp_dir}" bash scripts/write-build-info-json.sh >/dev/null
@@ -55,8 +57,10 @@ assert data["manager"]["build"]["supported"] == [
 ]
 assert data["susfs"]["enabled"] is True
 assert data["susfs"]["reported_version"] == "v2.2.0"
-assert data["artifact"]["zip_name"].startswith("AK3_marble_MELT_melt_bakasu")
-assert data["artifact"]["zip_sha256"] == "abc123"
+assert data["build"]["date_epoch"] == "1798537600"
+assert data["build"]["timestamp"] == "Tue, 29 Dec 2026 09:46:40 +0000"
+assert data["artifact"]["zip_name"].startswith("AK3_marble_MELT_melt_android12-5.10-266_bakasu")
+assert data["artifact"]["zip_sha256"] == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 PY
 
 echo "Build-info JSON tests passed"

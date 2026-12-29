@@ -151,35 +151,35 @@ assert_name() {
 }
 
 assert_name \
-  'AK3_marble_LOS_lineageos-23.2_kver-5.10.269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
+  'AK3_marble_LOS_lineageos-23.2_android12-5.10-269_ksunext-v3.2.0-code33203_susfs-v2.2.0_r9.zip' \
   KERNEL_SOURCE=lineageos-23.2 ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=kernelsu-next ENABLE_SUSFS=true \
   manager_build_version_name='v3.2.0' manager_build_version_code=33203 \
   susfs_reported_version=v2.2.0
 
 assert_name \
-  'AK3_marble_LOS_lineageos-24.0_kver-5.10.276_noroot_r9.zip' \
+  'AK3_marble_LOS_lineageos-24.0_android12-5.10-276_noroot_r9.zip' \
   KERNEL_SOURCE=lineageos-24.0 ROM_FAMILY=los KERNEL_VERSION=5.10.276 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_evolution-x_kver-5.10.269_noroot_r9.zip' \
+  'AK3_marble_LOS_evolution-x_android12-5.10-269_noroot_r9.zip' \
   KERNEL_SOURCE=evolution-x ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r9.zip' \
+  'AK3_marble_LOS_synkaeon-6.6_android15-6.6-166_noroot_r9.zip' \
   KERNEL_SOURCE=synkaeon-6.6 ROM_FAMILY=los KERNEL_VERSION=6.6.166 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo-16_kver-5.10.260_bakasu-v1.0.0-code35354_r9.zip' \
+  'AK3_marble_LOS_aosp-pablo-16_android12-5.10-260_bakasu-v1.0.0-code35354_r9.zip' \
   KERNEL_SOURCE=aosp-pablo-16 ROM_FAMILY=los KERNEL_VERSION=5.10.260 \
   MANAGER=bakasu ENABLE_SUSFS=false \
   manager_build_version_name=v1.0.0 manager_build_version_code=35354
 
 assert_name \
-  'AK3_marble_LOS_aosp-pablo-17_kver-5.10.269_noroot_r9.zip' \
+  'AK3_marble_LOS_aosp-pablo-17_android12-5.10-269_noroot_r9.zip' \
   KERNEL_SOURCE=aosp-pablo-17 ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
   MANAGER=none ENABLE_SUSFS=false
 
