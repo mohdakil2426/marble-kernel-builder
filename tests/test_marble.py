@@ -1795,8 +1795,8 @@ class TestExtraGuardsAndSummaries(unittest.TestCase):
             )
             self.assertEqual(proc_on.returncode, 0, msg=proc_on.stderr + proc_on.stdout)
             by_src = {e["kernel_source"]: e["env_container_image"] for e in json.loads(proc_on.stdout.strip())["include"]}
-            self.assertEqual(by_src["melt"], "ghcr.io/mohdakil2426/marble-env-android-r416183b:latest")
-            self.assertEqual(by_src["lineageos-23.2"], "ghcr.io/mohdakil2426/marble-env-llvm-22.1.8:latest")
+            self.assertEqual(by_src["melt"], "ghcr.io/mohdakil2426/marble-kernel-builder/marble-env-android-r416183b:latest")
+            self.assertEqual(by_src["lineageos-23.2"], "ghcr.io/mohdakil2426/marble-kernel-builder/marble-env-llvm-22.1.8:latest")
 
             # Missing GITHUB_REPOSITORY fails fast
             proc_bad = _run_marble(

@@ -417,12 +417,13 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     allow_in_tree_conflicts = os.environ.get("ALLOW_IN_TREE_KSU_CONFLICTS", "false") == "true"
     use_env_container = os.environ.get("USE_ENV_CONTAINER", "false").lower() == "true"
     requested_toolchain = (os.environ.get("TOOLCHAIN") or "auto").strip()
-    repo_owner = ""
+    repo_slug = ""
     if use_env_container:
         raw_repo = (os.environ.get("GITHUB_REPOSITORY") or "").strip()
-        if "/" not in raw_repo or not raw_repo.split("/", 1)[0].strip():
+        parts = raw_repo.split("/", 1)
+        if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
             die("USE_ENV_CONTAINER=true requires GITHUB_REPOSITORY=owner/repo")
-        repo_owner = raw_repo.split("/", 1)[0].strip().lower()
+        repo_slug = f"{parts[0].strip().lower()}/{parts[1].strip().lower()}"
 
     include: list[dict[str, str]] = []
     grouped: dict[tuple[str, str], list[dict[str, str]]] = {}
@@ -440,7 +441,7 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             )
             if eff_tc not in ("android-r416183b", "llvm-22.1.8"):
                 die(f"Unsupported toolchain '{eff_tc}' for USE_ENV_CONTAINER=true")
-            env_container_image = f"ghcr.io/{repo_owner}/marble-env-{eff_tc}:latest"
+            env_container_image = f"ghcr.io/{repo_slug}/marble-env-{eff_tc}:latest"
         for manager in selected_managers:
             if manager not in managers:
                 die(f"Unknown manager preset: {manager}")
