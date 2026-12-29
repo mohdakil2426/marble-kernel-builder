@@ -264,9 +264,9 @@ jobs:
           if-no-files-found: error
 
   fetch-companions:
-    name: Fetch companion APKs & SUSFS module
+    name: Fetch FinaSU cert
     needs: [setup]
-    if: ${{ needs.setup.result == 'success' && needs.setup.outputs.total_jobs != '0' }}
+    if: ${{ needs.setup.result == 'success' && needs.setup.outputs.total_jobs != '0' && contains(format(',{0},', needs.setup.outputs.unique_managers), ',finasu,') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -274,58 +274,25 @@ jobs:
     outputs:
       finasu_cert_size: ${{ steps.fetch.outputs.finasu_cert_size }}
       finasu_cert_hash: ${{ steps.fetch.outputs.finasu_cert_hash }}
-      has_apks: ${{ steps.fetch.outputs.has_apks }}
-      has_susfs_module: ${{ steps.fetch.outputs.has_susfs_module }}
-      susfs_module_tag: ${{ steps.fetch.outputs.susfs_module_tag }}
     steps:
       - name: Checkout builder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Fetch companion APKs and SUSFS module
+      - name: Fetch FinaSU cert metadata
         id: fetch
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          UNIQUE_MANAGERS: ${{ needs.setup.outputs.unique_managers }}
-          HAS_SUSFS: ${{ needs.setup.outputs.has_susfs }}
           OUT_DIR: ${{ runner.temp }}/companions
         run: |
           set -euo pipefail
           python3 scripts/marble.py fetch-companions \
-            --managers "${UNIQUE_MANAGERS}" \
-            --has-susfs "${HAS_SUSFS}" \
+            --managers finasu \
+            --has-susfs false \
             --out-dir "${OUT_DIR}" \
             --github-output "$GITHUB_OUTPUT"
-
-      - name: Upload companion APKs
-        if: ${{ steps.fetch.outputs.has_apks == 'true' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: marble-companion-apks-r${{ github.run_number }}
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/companions/apks/*.apk
-            ${{ runner.temp }}/companions/manifest.json
-          retention-days: 30
-          compression-level: 0
-          if-no-files-found: warn
-
-      - name: Upload companion SUSFS module
-        if: ${{ steps.fetch.outputs.has_susfs_module == 'true' }}
-        continue-on-error: true
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: marble-companion-susfs-r${{ github.run_number }}
-          overwrite: true
-          path: |
-            ${{ runner.temp }}/companions/susfs/*.zip
-            ${{ runner.temp }}/companions/manifest.json
-          retention-days: 30
-          compression-level: 0
-          if-no-files-found: warn
 
   # Note: Caller lanes grant packages: write solely as the permission ceiling required
   # because build-core.yml declares jobs.save-cache with packages: write.
@@ -553,6 +520,51 @@ jobs:
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: matrix-artifacts/*/*.zip
+
+      - name: Fetch companion APKs and SUSFS module
+        id: fetch-companions
+        if: ${{ steps.check-zips.outputs.has_zips == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNIQUE_MANAGERS: ${{ needs.setup.outputs.unique_managers }}
+          HAS_SUSFS: ${{ needs.setup.outputs.has_susfs }}
+          OUT_DIR: ${{ runner.temp }}/companions
+        run: |
+          set -euo pipefail
+          python3 scripts/marble.py fetch-companions \
+            --managers "${UNIQUE_MANAGERS}" \
+            --has-susfs "${HAS_SUSFS}" \
+            --out-dir "${OUT_DIR}" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Upload companion APKs
+        if: ${{ steps.check-zips.outputs.has_zips == 'true' && steps.fetch-companions.outputs.has_apks == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marble-companion-apks-r${{ github.run_number }}
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/companions/apks/*.apk
+            ${{ runner.temp }}/companions/manifest.json
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: warn
+
+      - name: Upload companion SUSFS module
+        if: ${{ steps.check-zips.outputs.has_zips == 'true' && steps.fetch-companions.outputs.has_susfs_module == 'true' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marble-companion-susfs-r${{ github.run_number }}
+          overwrite: true
+          path: |
+            ${{ runner.temp }}/companions/susfs/*.zip
+            ${{ runner.temp }}/companions/manifest.json
+          retention-days: 30
+          compression-level: 0
+          if-no-files-found: warn
 
   release:
     name: Create draft release (ZIPs + companions)

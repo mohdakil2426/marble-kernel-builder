@@ -1052,14 +1052,31 @@ grep -Fq '.marble-source-commit' scripts/resolve-refs.sh || {
 # Companion assets, diagnostics, reproducibility, and recovery workflow invariants
 for comp_inv in \
   'fetch-companions:' \
+  "contains(format(',{0},', needs.setup.outputs.unique_managers), ',finasu,')" \
+  '--managers finasu' \
   'marble-companion-apks-r' \
   'marble-companion-susfs-r' \
   'COMPANION_ARTIFACTS_DIR: companion-artifacts' \
   'source_date_epoch' \
   'kbuild_build_timestamp'
 do
-  grep -Fq "${comp_inv}" "${matrix}" || {
+  grep -Fq -- "${comp_inv}" "${matrix}" || {
     echo "FAIL: build-matrix.yml missing companion/timestamp invariant: ${comp_inv}" >&2
+    exit 1
+  }
+done
+fetch_comp_job="$(awk '/^  fetch-companions:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
+if grep -Fq 'upload-artifact' <<<"${fetch_comp_job}"; then
+  echo "FAIL: pre-build fetch-companions job must not upload artifacts (moved to post-build finalize)" >&2
+  exit 1
+fi
+for fin_comp_inv in \
+  'id: fetch-companions' \
+  "steps.check-zips.outputs.has_zips == 'true' && steps.fetch-companions.outputs.has_apks == 'true'" \
+  "steps.check-zips.outputs.has_zips == 'true' && steps.fetch-companions.outputs.has_susfs_module == 'true'"
+do
+  grep -Fq "${fin_comp_inv}" <<<"${finalize_job}" || {
+    echo "FAIL: jobs.finalize missing post-build companion invariant: ${fin_comp_inv}" >&2
     exit 1
   }
 done
