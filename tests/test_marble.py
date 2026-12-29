@@ -614,6 +614,34 @@ class TestMatrix(unittest.TestCase):
             self.assertEqual(fanout_items[0]["manager"], "bakasu")
             self.assertEqual(fanout_items[0]["cache_mode"], "restore-only")
 
+    def test_susfs_first_seed_prefers_susfs_over_none_and_plain(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_SYNKAEON_6_6="true",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    BUILD_BAKASU="true",
+                    ENABLE_SUSFS="true",
+                    ALLOW_IN_TREE_KSU_CONFLICTS="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            outputs = _parse_plain_kv(gh_out)
+            seed_items = json.loads(outputs["seed_matrix"])["include"]
+            fanout_items = json.loads(outputs["fanout_matrix"])["include"]
+            self.assertEqual(len(seed_items), 1)
+            self.assertEqual(seed_items[0]["manager"], "kernelsu-next")
+            self.assertEqual(seed_items[0]["enable_susfs"], "true")
+            self.assertEqual(seed_items[0]["susfs_kernel_branch"], "gki-android15-6.6")
+            self.assertEqual(seed_items[0]["cache_mode"], "seed")
+            self.assertEqual(len(fanout_items), 3)
+            self.assertTrue(all(item["cache_mode"] == "restore-only" for item in fanout_items))
+
     def test_single_source_single_manager_no_fanout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             gh_out = Path(tmp) / "github_output"

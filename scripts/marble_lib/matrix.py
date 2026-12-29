@@ -445,7 +445,12 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     seed_include: list[dict[str, str]] = []
     fanout_include: list[dict[str, str]] = []
     for items in grouped.values():
-        seed_idx = next((idx for idx, it in enumerate(items) if it["manager"] == "none"), 0)
+        # Prefer a SUSFS-enabled job as the per-source seed so the ~28 SUSFS-patched
+        # files and susfs.c warm ccache/ThinLTO for all remaining SUSFS fanout jobs.
+        seed_idx = next(
+            (idx for idx, it in enumerate(items) if it["enable_susfs"] == "true"),
+            next((idx for idx, it in enumerate(items) if it["manager"] == "none"), 0),
+        )
         for idx, item in enumerate(items):
             if idx == seed_idx:
                 item["cache_mode"] = "seed"
