@@ -124,13 +124,17 @@ on:
         description: "Allow external managers on sources marked in_tree_ksu"
         type: boolean
         default: false
+      use_env_container:
+        description: "Run builds in pre-built GHCR marble-env-* containers (requires published public images)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.susfs_version }}-${{ inputs.susfs_ref }}-${{ inputs.source_ref }}-${{ inputs.build_scope }}-${{ inputs.enable_ccache }}-${{ inputs.cache_backend }}-${{ inputs.ccache_compress }}-${{ inputs.create_draft_release }}-${{ inputs.allow_in_tree_ksu_conflicts }}-${{ inputs.build_source_all }}-${{ inputs.build_source_melt }}-${{ inputs.build_source_lineageos_branch }}-${{ inputs.build_source_evolution_x }}-${{ inputs.build_source_aosp_pablo_branch }}-${{ inputs.build_none }}-${{ inputs.build_kernelsu }}-${{ inputs.build_kernelsu_next }}-${{ inputs.build_sukisu_nova }}-${{ inputs.build_bakasu }}
+    ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.susfs_version }}-${{ inputs.susfs_ref }}-${{ inputs.source_ref }}-${{ inputs.build_scope }}-${{ inputs.enable_ccache }}-${{ inputs.cache_backend }}-${{ inputs.ccache_compress }}-${{ inputs.create_draft_release }}-${{ inputs.allow_in_tree_ksu_conflicts }}-${{ inputs.use_env_container }}-${{ inputs.build_source_all }}-${{ inputs.build_source_melt }}-${{ inputs.build_source_lineageos_branch }}-${{ inputs.build_source_evolution_x }}-${{ inputs.build_source_aosp_pablo_branch }}-${{ inputs.build_none }}-${{ inputs.build_kernelsu }}-${{ inputs.build_kernelsu_next }}-${{ inputs.build_sukisu_nova }}-${{ inputs.build_bakasu }}
   cancel-in-progress: false
 
 jobs:
@@ -188,6 +192,9 @@ jobs:
           BUILD_BAKASU: ${{ inputs.build_bakasu }}
           ENABLE_SUSFS: ${{ inputs.enable_susfs }}
           ALLOW_IN_TREE_KSU_CONFLICTS: ${{ inputs.allow_in_tree_ksu_conflicts }}
+          USE_ENV_CONTAINER: ${{ inputs.use_env_container }}
+          TOOLCHAIN: ${{ inputs.toolchain }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           matrix="$(bash scripts/generate-build-matrix.sh)"
           echo "Generated matrix: ${matrix}"
@@ -248,6 +255,7 @@ jobs:
       allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
       prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
       susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      env_container_image: ${{ matrix.env_container_image }}
       cache_mode: seed
       artifact_label: ${{ matrix.label }}
       publish_step_summary: false
@@ -279,6 +287,7 @@ jobs:
       allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
       prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
       susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      env_container_image: ${{ matrix.env_container_image }}
       cache_mode: restore-only
       artifact_label: ${{ matrix.label }}
       publish_step_summary: false
@@ -310,6 +319,7 @@ jobs:
       allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
       prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
       susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      env_container_image: ${{ matrix.env_container_image }}
       cache_mode: seed
       artifact_label: ${{ matrix.label }}
       publish_step_summary: false
@@ -342,6 +352,7 @@ jobs:
       allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
       prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
       susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      env_container_image: ${{ matrix.env_container_image }}
       cache_mode: restore-only
       artifact_label: ${{ matrix.label }}
       publish_step_summary: false

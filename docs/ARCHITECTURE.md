@@ -310,8 +310,9 @@ Parallel matrix builds of different managers share the group key only when those
 | `ccache_compress` | boolean | false | Enable `CCACHE_COMPRESS` (default `false` for speed) |
 | `create_draft_release` | boolean | false | ZIP-only draft on full success |
 | `allow_in_tree_ksu_conflicts` | boolean | false | Allow external managers on sources marked `in_tree_ksu` |
+| `use_env_container` | boolean | false | Opt into pre-built GHCR `marble-env-*` containers via `fromJSON` `null` fallback |
 
-Workflow uses **22/25** input slots (`allow_in_tree_ksu_conflicts` added on top of `cache_backend`, `ccache_compress`, and the 19 active Phase 2 inputs).
+Workflow uses **23/25** input slots (`use_env_container` and `allow_in_tree_ksu_conflicts` added on top of `cache_backend`, `ccache_compress`, and the 19 active Phase 2 inputs). `scripts/build-kernel.sh` sets `CCACHE_SLOPPINESS=include_file_mtime,include_file_ctime,time_macros,file_macro` to prevent spurious `ctime` direct-mode rejections and logs `ccache --show-stats -v` to stdout (keeping `ccache-stats.txt` stable for `format_ccache_hits`).
 
 Hardcoded on matrix → core for SUSFS kernel branch:
 

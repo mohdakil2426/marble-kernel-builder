@@ -299,8 +299,9 @@ flowchart LR
 | `ccache_compress` | `false` | Optional ccache compression (`CCACHE_COMPRESS`, default `false` for speed) |
 | `create_draft_release` | `false` | ZIP-only draft release after a fully green run |
 | `allow_in_tree_ksu_conflicts` | `false` | Allow external managers on sources marked `in_tree_ksu` |
+| `use_env_container` | `false` | Run builds inside pre-built GHCR `marble-env-*` containers (requires merging `build-env-images.yml` to `main`, running it once, and flipping images Public) |
 
-Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **22/25** workflow inputs. In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `30` entries).
+Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **23/25** workflow inputs. In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `30` entries).
 
 </details>
 

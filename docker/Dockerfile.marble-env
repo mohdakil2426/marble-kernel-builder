@@ -85,5 +85,6 @@ RUN : "${ANYKERNEL3_REF:?missing ANYKERNEL3_REF}"; \
     git config --system --add safe.directory /opt/marble-anykernel3
 
 ENV ANYKERNEL3_DIR=/opt/marble-anykernel3
+RUN printf 'toolchain=%s\nanykernel3_ref=%s\n' "${TOOLCHAIN}" "${ANYKERNEL3_REF}" > /etc/marble-env-image
 
 WORKDIR /workspace

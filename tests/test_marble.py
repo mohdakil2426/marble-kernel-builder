@@ -1576,6 +1576,58 @@ class TestExtraGuardsAndSummaries(unittest.TestCase):
             for expected in ("Cache backend", "`ghcr-oras`", "Restore tier", "`fallback`", "ccache hit", "ThinLTO hit"):
                 self.assertIn(expected, summary_text)
 
+    def test_matrix_env_container_image_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "gh_out"
+            # Disabled by default -> empty env_container_image
+            gh_out.write_text("", encoding="utf-8")
+            proc_off = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_NONE="true",
+                    USE_ENV_CONTAINER="false",
+                    TOOLCHAIN="auto",
+                    GITHUB_REPOSITORY="MohdAkil2426/marble-kernel-builder",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc_off.returncode, 0, msg=proc_off.stderr + proc_off.stdout)
+            entries_off = json.loads(proc_off.stdout.strip())["include"]
+            self.assertEqual(entries_off[0]["env_container_image"], "")
+
+            # Enabled -> lowercased owner + per-source recommended toolchain
+            gh_out.write_text("", encoding="utf-8")
+            proc_on = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_SOURCE_LINEAGEOS_BRANCH="lineage-23.2",
+                    BUILD_NONE="true",
+                    USE_ENV_CONTAINER="true",
+                    TOOLCHAIN="auto",
+                    GITHUB_REPOSITORY="MohdAkil2426/marble-kernel-builder",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc_on.returncode, 0, msg=proc_on.stderr + proc_on.stdout)
+            by_src = {e["kernel_source"]: e["env_container_image"] for e in json.loads(proc_on.stdout.strip())["include"]}
+            self.assertEqual(by_src["melt"], "ghcr.io/mohdakil2426/marble-env-android-r416183b:latest")
+            self.assertEqual(by_src["lineageos-23.2"], "ghcr.io/mohdakil2426/marble-env-llvm-22.1.8:latest")
+
+            # Missing GITHUB_REPOSITORY fails fast
+            proc_bad = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_NONE="true",
+                    USE_ENV_CONTAINER="true",
+                    TOOLCHAIN="auto",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertNotEqual(proc_bad.returncode, 0)
+
 
 class TestCheckDocs(unittest.TestCase):
     def test_check_docs_passes(self) -> None:

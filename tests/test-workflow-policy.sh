@@ -827,14 +827,42 @@ grep -Fq 'allow_in_tree_ksu_conflicts:' "${matrix}" || {
   echo "FAIL: build-matrix.yml missing allow_in_tree_ksu_conflicts input" >&2
   exit 1
 }
+grep -Fq 'use_env_container:' "${matrix}" || {
+  echo "FAIL: build-matrix.yml missing use_env_container input" >&2
+  exit 1
+}
+grep -Fq 'env_container_image:' "${core}" || {
+  echo "FAIL: build-core.yml missing env_container_image input" >&2
+  exit 1
+}
+grep -Fq "fromJSON(inputs.env_container_image == '' && 'null'" "${core}" || {
+  echo "FAIL: build-core.yml missing conditional container fromJSON null fallback" >&2
+  exit 1
+}
+grep -Fq '/etc/marble-env-image' "${core}" || {
+  echo "FAIL: build-core.yml missing prebaked_env marker check" >&2
+  exit 1
+}
+grep -Fq '/etc/marble-env-image' docker/Dockerfile.marble-env || {
+  echo "FAIL: Dockerfile.marble-env missing /etc/marble-env-image marker" >&2
+  exit 1
+}
+grep -Fq 'include_file_mtime,include_file_ctime,time_macros,file_macro' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh missing include_file_ctime in CCACHE_SLOPPINESS" >&2
+  exit 1
+}
+grep -Fq 'ccache --show-stats -v' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh missing verbose ccache stats stdout diagnostics" >&2
+  exit 1
+}
 input_count="$(awk '
   /^    inputs:/ { in_inputs=1; next }
   in_inputs && /^permissions:/ { exit }
   in_inputs && /^      [a-z0-9_]+:/ { count++ }
   END { print count+0 }
 ' "${matrix}")"
-[[ "${input_count}" -eq 22 ]] || {
-  echo "FAIL: expected 22 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
+[[ "${input_count}" -eq 23 ]] || {
+  echo "FAIL: expected 23 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
   exit 1
 }
 concurrency_block="$(awk '/^concurrency:/{f=1; next} f && /^[a-z]/{exit} f' "${matrix}")"
@@ -846,7 +874,8 @@ for conc_key in \
   inputs.cache_backend \
   inputs.ccache_compress \
   inputs.create_draft_release \
-  inputs.allow_in_tree_ksu_conflicts
+  inputs.allow_in_tree_ksu_conflicts \
+  inputs.use_env_container
 do
   grep -Fq "${conc_key}" <<<"${concurrency_block}" || {
     echo "FAIL: build-matrix.yml concurrency.group missing ${conc_key}" >&2

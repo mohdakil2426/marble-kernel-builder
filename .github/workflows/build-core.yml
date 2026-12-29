@@ -84,10 +84,15 @@ on:
         required: false
         type: string
         default: ""
+      env_container_image:
+        required: false
+        type: string
+        default: ""
 
 jobs:
   build:
     runs-on: ubuntu-24.04
+    container: ${{ fromJSON(inputs.env_container_image == '' && 'null' || format('{{"image":"{0}"}}', inputs.env_container_image)) }}
     timeout-minutes: 120
     # Security isolation: build only gets read-only repo + package pull rights.
     # GHCR pushes run in the isolated save-cache job; OIDC attestations run in matrix finalize.
@@ -366,14 +371,25 @@ jobs:
           fi
 
           # Disk guard runs synchronously before parallel swap/apt/toolchain fetches.
+          prebaked_env="false"
+          if [[ -f /etc/marble-env-image && -x /opt/marble-toolchain/bin/clang ]]; then
+            prebaked_env="true"
+            echo "Detected pre-baked marble-env container (/etc/marble-env-image)"
+            cat /etc/marble-env-image || true
+            mkdir -p "${CCACHE_DIR}" /home/runner/.cache/thinlto
+          fi
+          echo "prebaked_env=${prebaked_env}" >> "$GITHUB_OUTPUT"
+
           available_gib="$(df --output=avail -BG / | tail -n1 | tr -dc '0-9')"
           echo "available_gib=${available_gib}" >> "$GITHUB_OUTPUT"
-          if (( available_gib < 35 )); then
-            echo "Freeing hosted-runner SDKs (free=${available_gib} GiB, lto=${LTO:-thin})"
-            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-              /usr/local/share/boost /usr/share/swift || true
-          else
-            echo "${available_gib} GiB free; skipping unnecessary SDK cleanup"
+          if [[ "${prebaked_env}" != "true" ]]; then
+            if (( available_gib < 35 )); then
+              echo "Freeing hosted-runner SDKs (free=${available_gib} GiB, lto=${LTO:-thin})"
+              sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                /usr/local/share/boost /usr/share/swift || true
+            else
+              echo "${available_gib} GiB free; skipping unnecessary SDK cleanup"
+            fi
           fi
           df -h /
 
@@ -510,34 +526,45 @@ jobs:
             logs+=("${log}")
           }
 
-          if [[ "${LTO:-thin}" != "none" ]]; then
-            start_task "swap" setup_swap
-          fi
-          start_task "apt-deps" install_apt_deps
-          start_task "toolchain" fetch_toolchain
-          if [[ "${CACHE_BACKEND}" == "ghcr-oras" && ( "${USE_CCACHE}" == "true" || "${LTO:-thin}" == "thin" ) ]]; then
-            start_task "oras" fetch_oras
-          fi
-
-          failed=0
-          for i in "${!pids[@]}"; do
-            task_rc=0
-            wait "${pids[$i]}" || task_rc=$?
-            echo "::group::Prepare: ${names[$i]} (exit ${task_rc})"
-            cat "${logs[$i]}" || true
-            echo "::endgroup::"
-            if (( task_rc != 0 )); then
-              echo "::error::Prepare task '${names[$i]}' failed with exit code ${task_rc}"
-              failed=1
+          if [[ "${prebaked_env}" == "true" ]]; then
+            echo "Skipping swap/apt/toolchain/ORAS installs in pre-baked marble-env container"
+            if [[ -n "${ANYKERNEL3_DIR:-}" && -d "${ANYKERNEL3_DIR}/.git" ]]; then
+              echo "Using pre-baked AnyKernel3 at ${ANYKERNEL3_DIR}"
             fi
-          done
-          if (( failed != 0 )); then
-            exit 1
+            if [[ "${CACHE_BACKEND}" == "ghcr-oras" && ( "${USE_CCACHE}" == "true" || "${LTO:-thin}" == "thin" ) ]]; then
+              oras version
+            fi
+          else
+            if [[ "${LTO:-thin}" != "none" ]]; then
+              start_task "swap" setup_swap
+            fi
+            start_task "apt-deps" install_apt_deps
+            start_task "toolchain" fetch_toolchain
+            if [[ "${CACHE_BACKEND}" == "ghcr-oras" && ( "${USE_CCACHE}" == "true" || "${LTO:-thin}" == "thin" ) ]]; then
+              start_task "oras" fetch_oras
+            fi
+
+            failed=0
+            for i in "${!pids[@]}"; do
+              task_rc=0
+              wait "${pids[$i]}" || task_rc=$?
+              echo "::group::Prepare: ${names[$i]} (exit ${task_rc})"
+              cat "${logs[$i]}" || true
+              echo "::endgroup::"
+              if (( task_rc != 0 )); then
+                echo "::error::Prepare task '${names[$i]}' failed with exit code ${task_rc}"
+                failed=1
+              fi
+            done
+            if (( failed != 0 )); then
+              exit 1
+            fi
           fi
 
           case "${TOOLCHAIN}" in
             android-r416183b)
               active_bin="${ANDROID_CLANG_BIN}"
+              [[ "${prebaked_env}" == "true" ]] && active_bin="/opt/marble-toolchain/bin"
               active_id="${TOOLCHAIN}"
               active_version="${ANDROID_CLANG_VERSION}"
               active_commit="${ANDROID_CLANG_REF_COMMIT}"
@@ -545,6 +572,7 @@ jobs:
               ;;
             llvm-22.1.8)
               active_bin="${LLVM_22_1_8_BIN}"
+              [[ "${prebaked_env}" == "true" ]] && active_bin="/opt/marble-toolchain/bin"
               active_id="${TOOLCHAIN}"
               active_version="LLVM 22.1.8"
               active_commit=""
@@ -567,6 +595,7 @@ jobs:
 
       - name: Restore AnyKernel3 cache
         id: ak3-cache
+        if: ${{ steps.prep.outputs.prebaked_env != 'true' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /home/runner/.cache/marble-ak3

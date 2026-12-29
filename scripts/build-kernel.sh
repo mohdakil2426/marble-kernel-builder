@@ -34,7 +34,7 @@ fi
 export CCACHE_DIR="${CCACHE_DIR:-${HOME}/.ccache}"
 export CCACHE_COMPILERCHECK=content
 export CCACHE_NOHASHDIR=true
-export CCACHE_SLOPPINESS=include_file_mtime,time_macros,file_macro
+export CCACHE_SLOPPINESS=include_file_mtime,include_file_ctime,time_macros,file_macro
 
 if [[ -n "${ANDROID_CLANG_BIN:-}" ]]; then
   if [[ ! -x "${ANDROID_CLANG_BIN}/clang" ]]; then
@@ -290,6 +290,8 @@ fi
 
 if [[ "${USE_CCACHE}" == "true" ]] && command -v ccache >/dev/null 2>&1; then
   ccache -s | tee "${RELEASE_DIR}/ccache-stats.txt" || true
+  # Log verbose miss/direct-mode breakdown to stdout only (keep ccache-stats.txt format stable).
+  ccache --show-stats -v 2>/dev/null || true
 fi
 
 popd >/dev/null
