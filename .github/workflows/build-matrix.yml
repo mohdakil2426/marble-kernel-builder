@@ -534,7 +534,7 @@ jobs:
       - name: Check for flashable ZIPs
         id: check-zips
         run: |
-          if find matrix-artifacts -mindepth 2 -maxdepth 2 -type f -name '*.zip' -print -quit | grep -q .; then
+          if grep -q . < <(find matrix-artifacts -mindepth 2 -maxdepth 2 -type f -name '*.zip' -print -quit); then
             echo "has_zips=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_zips=false" >> "$GITHUB_OUTPUT"

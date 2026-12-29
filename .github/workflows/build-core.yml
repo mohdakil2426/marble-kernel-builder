@@ -480,7 +480,7 @@ jobs:
             echo "Memory and swap (before):"
             free -h
             swapon --show || true
-            if swapon --show=NAME --noheadings | grep -Fxq "${swap_file}"; then
+            if grep -Fxq "${swap_file}" < <(swapon --show=NAME --noheadings); then
               sudo swapoff "${swap_file}"
             fi
             sudo rm -f "${swap_file}"
@@ -819,7 +819,7 @@ jobs:
           set -euo pipefail
           thinlto_dir="/home/runner/.cache/thinlto"
           thinlto_nonempty="false"
-          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && grep -q . < <(find "${thinlto_dir}" -type f -print -quit); then
             thinlto_nonempty="true"
           fi
           echo "thinlto_nonempty=${thinlto_nonempty}" >> "$GITHUB_OUTPUT"
@@ -827,7 +827,7 @@ jobs:
           bash scripts/build-kernel.sh
 
           thinlto_save_nonempty="false"
-          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && grep -q . < <(find "${thinlto_dir}" -type f -print -quit); then
             thinlto_save_nonempty="true"
           fi
           echo "thinlto_save_nonempty=${thinlto_save_nonempty}" >> "$GITHUB_OUTPUT"
@@ -1132,7 +1132,7 @@ jobs:
           mkdir -p "${bundle_dir}"
           has_bundle="false"
 
-          if [[ "${USE_CCACHE}" == "true" && -d "${CCACHE_DIR}" ]] && find "${CCACHE_DIR}" -type f -print -quit | grep -q .; then
+          if [[ "${USE_CCACHE}" == "true" && -d "${CCACHE_DIR}" ]] && grep -q . < <(find "${CCACHE_DIR}" -type f -print -quit); then
             CACHE_DIR_PATH="${CCACHE_DIR}" \
               ARCHIVE_OUT="${bundle_dir}/ccache.tar.zst" \
               bash scripts/oci-cache.sh pack
@@ -1142,7 +1142,7 @@ jobs:
           fi
 
           thinlto_dir="/home/runner/.cache/thinlto"
-          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && find "${thinlto_dir}" -type f -print -quit | grep -q .; then
+          if [[ "${LTO:-thin}" == "thin" && -d "${thinlto_dir}" ]] && grep -q . < <(find "${thinlto_dir}" -type f -print -quit); then
             CACHE_DIR_PATH="${thinlto_dir}" \
               ARCHIVE_OUT="${bundle_dir}/thinlto.tar.zst" \
               bash scripts/oci-cache.sh pack

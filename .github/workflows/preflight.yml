@@ -129,7 +129,7 @@ jobs:
       - name: Run Python unit tests
         run: |
           set -euo pipefail
-          if find tests -maxdepth 1 -name 'test_*.py' -print -quit | grep -q .; then
+          if grep -q . < <(find tests -maxdepth 1 -name 'test_*.py' -print -quit); then
             python3 -m unittest discover -s tests -p 'test_*.py' -v
           fi
 
