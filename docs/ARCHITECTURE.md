@@ -364,7 +364,7 @@ BUILD_SUKISU_NOVA, BUILD_BAKASU, BUILD_FINASU, ENABLE_SUSFS
 ### Behavior
 
 1. Include only selected sources and managers with checkbox `true`.
-2. **In-tree KSU guard:** if a source preset has `"in_tree_ksu": true` and `manager != "none"`, skip that pair and emit `::warning::` on stderr unless `ALLOW_IN_TREE_KSU_CONFLICTS=true` (`synkaeon-6.6` sets `"in_tree_ksu": true`, so all-sources × all-managers yields `37` entries; `42` with override).
+2. **In-tree KSU guard & safe override:** if a source preset has `"in_tree_ksu": true` and `manager != "none"`, skip that pair and emit `::warning::` on stderr unless `ALLOW_IN_TREE_KSU_CONFLICTS=true` (`synkaeon-6.6` sets `"in_tree_ksu": true`, so all-sources × all-managers yields `37` entries; `42` with override). On override, `scripts/patch-manager.sh` moves any real `drivers/kernelsu` directory aside to `drivers/kernelsu.intree` (because `ln -sf` nests symlinks inside real directories) and asserts a valid symlink (`[[ -L ]]` + `Kconfig`) after manager setup.
 3. If `ENABLE_SUSFS=true` and a manager lacks `susfs_ref` (`none`, `kernelsu`), emit `::warning::` on stderr and route that row to `enable_susfs: "false"` (direct `validate-inputs` still strictly rejects `none`/`kernelsu` + SUSFS).
 4. Label becomes `<source>-<manager>` or `<source>-<manager>-susfs` when SUSFS applies.
 5. **Per-family seed-and-fan-out split:** per `kernel_source`, `none` (if selected) else the first selected manager gets `cache_mode: "seed"`; remaining managers get `cache_mode: "restore-only"`. Rows are also partitioned into `melt` and `los` lanes.

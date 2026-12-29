@@ -23,6 +23,30 @@ setup_dir="$(mktemp -d)"
 trap 'rm -rf "${setup_dir}"' EXIT
 
 pushd "${KERNEL_DIR}" >/dev/null
+
+if [[ -d common/drivers ]]; then
+  driver_dir="common/drivers"
+elif [[ -d drivers ]]; then
+  driver_dir="drivers"
+else
+  echo "::error::\"drivers/\" directory not found in ${KERNEL_DIR}"
+  exit 127
+fi
+
+# External manager setup.sh scripts run `ln -sf ... drivers/kernelsu`, which
+# nests a symlink inside a real directory instead of replacing it. Move any
+# in-tree KernelSU directory aside (only when explicitly allowed) so the
+# external manager genuinely replaces it.
+if [[ -d "${driver_dir}/kernelsu" && ! -L "${driver_dir}/kernelsu" ]]; then
+  if [[ "${ALLOW_IN_TREE_KSU_CONFLICTS:-false}" != "true" ]]; then
+    echo "::error::In-tree KernelSU directory detected at ${driver_dir}/kernelsu; set ALLOW_IN_TREE_KSU_CONFLICTS=true to override with ${MANAGER}"
+    exit 1
+  fi
+  echo "Moving in-tree KernelSU directory aside: ${driver_dir}/kernelsu -> ${driver_dir}/kernelsu.intree"
+  rm -rf "${driver_dir}/kernelsu.intree"
+  mv "${driver_dir}/kernelsu" "${driver_dir}/kernelsu.intree"
+fi
+
 if [[ "${manager_repo}" == "SukiSU-Nova/SukiSU-Nova" && "${manager_ref:-}" == "main" ]]; then
   # Bypass upstream main/kernel/setup.sh which clones a diverged Forgejo server
   # and swallows git checkout errors.
@@ -34,15 +58,6 @@ if [[ "${manager_repo}" == "SukiSU-Nova/SukiSU-Nova" && "${manager_ref:-}" == "m
     git clone "https://github.com/${manager_repo}.git" KernelSU
   fi
   git -C KernelSU checkout --detach "${manager_commit}"
-
-  if [[ -d common/drivers ]]; then
-    driver_dir="common/drivers"
-  elif [[ -d drivers ]]; then
-    driver_dir="drivers"
-  else
-    echo "::error::\"drivers/\" directory not found in ${KERNEL_DIR}"
-    exit 127
-  fi
 
   rel_kernel="$(realpath --relative-to="${driver_dir}" "KernelSU/kernel")"
   ln -sfn "${rel_kernel}" "${driver_dir}/kernelsu"
@@ -59,6 +74,11 @@ else
   curl -fsSL --retry 3 --retry-delay 5 "${setup_url}" -o "${setup_dir}/manager-setup.sh"
 
   bash "${setup_dir}/"manager-setup.sh "${manager_commit}"
+fi
+
+if [[ ! -L "${driver_dir}/kernelsu" || ! -e "${driver_dir}/kernelsu/Kconfig" ]]; then
+  echo "::error::Expected ${driver_dir}/kernelsu to be a valid symlink after applying ${MANAGER} (refusing to silently build in-tree KernelSU)"
+  exit 1
 fi
 
 # Verify upstream setup scripts did not silently fall back to a different commit.

@@ -137,4 +137,16 @@ if ! grep -Eq 'SukiSU-Nova/SukiSU-Nova.*manager_ref.*main' scripts/patch-manager
   fail "patch-manager.sh missing direct GitHub clone path for SukiSU-Nova/SukiSU-Nova main"
 fi
 
+if ! grep -Fq 'ALLOW_IN_TREE_KSU_CONFLICTS' scripts/patch-manager.sh; then
+  fail "patch-manager.sh missing ALLOW_IN_TREE_KSU_CONFLICTS guard for in-tree drivers/kernelsu"
+fi
+
+if ! grep -Fq 'mv "${driver_dir}/kernelsu" "${driver_dir}/kernelsu.intree"' scripts/patch-manager.sh; then
+  fail "patch-manager.sh does not move real in-tree drivers/kernelsu aside to kernelsu.intree"
+fi
+
+if ! grep -Fq '[[ ! -L "${driver_dir}/kernelsu" || ! -e "${driver_dir}/kernelsu/Kconfig" ]]' scripts/patch-manager.sh; then
+  fail "patch-manager.sh does not assert a valid symlink at drivers/kernelsu after setup"
+fi
+
 echo "Manager source policy tests passed"

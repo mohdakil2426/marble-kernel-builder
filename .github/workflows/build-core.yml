@@ -797,6 +797,7 @@ jobs:
           FINASU_CERT_SIZE: ${{ inputs.finasu_cert_size }}
           FINASU_CERT_HASH: ${{ inputs.finasu_cert_hash }}
           ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ALLOW_IN_TREE_KSU_CONFLICTS: ${{ inputs.allow_in_tree_ksu_conflicts }}
         run: |
           set -euo pipefail
           bash scripts/patch-manager.sh
