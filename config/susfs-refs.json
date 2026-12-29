@@ -3,17 +3,17 @@
     "v2.4.0": {
       "ref": "6f9968f20f0afa11a21f40ed159262c3b3881c73",
       "commit": "6f9968f20f0afa11a21f40ed159262c3b3881c73",
-      "notes": "Verified against Baka-SU/BakaSU v1.0.0 release and susfs.h SUSFS_VERSION \"v2.4.0\"; includes KSU_SUSFS_PRIORITY_UID_FILTER required by latest bakasu, sukisu-nova, and kernelsu-next."
+      "notes": "Verified against Baka-SU/BakaSU v1.0.0 release and susfs.h SUSFS_VERSION \"v2.4.0\"; includes KSU_SUSFS_PRIORITY_UID_FILTER required by latest bakasu, sukisu-nova, kernelsu-next, and finasu."
     },
     "v2.2.0": {
       "ref": "4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
       "commit": "4003ecf2d01c6d13fa8edf6c4f2607365738dc3d",
-      "notes": "Legacy pinned commit proven by Marble CI on 2026-06-22 (pre-rename SukiSU-Nova/BakaSU refs). Predates KSU_SUSFS_PRIORITY_UID_FILTER and is incompatible with latest bakasu, sukisu-nova, and kernelsu-next; use latest or v2.4.0."
+      "notes": "Legacy pinned commit proven by Marble CI on 2026-06-22 (pre-rename SukiSU-Nova/BakaSU refs). Predates KSU_SUSFS_PRIORITY_UID_FILTER and is incompatible with latest bakasu, sukisu-nova, kernelsu-next, and finasu; use latest or v2.4.0."
     },
     "v2.1.0": {
       "ref": "86114db0c49f20fa7857b8b559f3ab87cbc2d00d",
       "commit": "86114db0c49f20fa7857b8b559f3ab87cbc2d00d",
-      "notes": "WildKernels GKI r4 gki-android12-5.10 commit; susfs.h reports v2.1.0. Predates KSU_SUSFS_PRIORITY_UID_FILTER and is incompatible with latest bakasu, sukisu-nova, and kernelsu-next; use latest or v2.4.0."
+      "notes": "WildKernels GKI r4 gki-android12-5.10 commit; susfs.h reports v2.1.0. Predates KSU_SUSFS_PRIORITY_UID_FILTER and is incompatible with latest bakasu, sukisu-nova, kernelsu-next, and finasu; use latest or v2.4.0."
     }
   }
 }

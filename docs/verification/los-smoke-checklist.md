@@ -22,6 +22,8 @@ Workflow: **Build Marble Kernel**
 
 **`lineage-24.0` branch:** select `build_source_lineageos_branch=lineage-24.0` (or `both` to build `lineage-23.2` too) to build branch `lineage-24.0` (5.10.276, same GKI fragments). **Expect ZIP:** `AK3_marble_LOS_lineageos-24.0_kver-5.10.276_ksunext-..._susfs-v2.2.0_rN.zip`.
 
+**`synkaeon-6.6` preset (`android15-6.6`):** select `build_source_synkaeon_6_6=true` and `build_none=true` (all other managers are skipped with a `::warning::` because `synkaeon-6.6` sets `"in_tree_ksu": true` — built-in KernelSU-Next with `KSU_MULTI_MANAGER=y`, no SUSFS; `evolution-x` `cnb` @ `5.10.269` remains maintained separately). Uses `toolchain=auto` (`llvm-22.1.8`) and `vendor/waipio_perf.config`. **Expect ZIP:** `AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_rN.zip`, and `android15-6.6` in summary **Kernel Base**.
+
 Record run URL:
 
 ```text

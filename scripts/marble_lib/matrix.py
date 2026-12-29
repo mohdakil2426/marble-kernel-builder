@@ -64,6 +64,7 @@ def resolve_source(*, quiet: bool = False) -> dict[str, str]:
     fragments = preset.get("config_fragments") or []
     config_fragments = " ".join(str(x) for x in fragments)
     recommended_toolchain = preset.get("recommended_toolchain") or ""
+    kernel_base = preset.get("kernel_base") or "android12-5.10"
     package_family = derive_package_family(rom_family)
 
     resolved_ref = source_ref_override or default_ref
@@ -100,6 +101,7 @@ def resolve_source(*, quiet: bool = False) -> dict[str, str]:
         "BASE_DEFCONFIG": base_defconfig,
         "CONFIG_FRAGMENTS": config_fragments,
         "RECOMMENDED_TOOLCHAIN": recommended_toolchain,
+        "KERNEL_BASE": kernel_base,
         "PACKAGE_FAMILY": package_family,
     }
 
@@ -241,7 +243,7 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
         die(f"SOURCE_REF contains invalid characters: {source_ref}")
 
     if enable_susfs == "true" and manager == "none":
-        die("SUSFS requires a manager. Choose kernelsu-next, sukisu-nova, or bakasu.")
+        die("SUSFS requires a manager. Choose kernelsu-next, sukisu-nova, bakasu, or finasu.")
 
     if susfs_version not in ALLOWED_SUSFS_VERSIONS:
         die(f"SUSFS_VERSION must be latest, v2.4.0, v2.2.0, v2.1.0, or custom, got {susfs_version}")
@@ -274,6 +276,7 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
             "bakasu",
             "sukisu-nova",
             "kernelsu-next",
+            "finasu",
         ):
             emit_warning(
                 f"SUSFS_VERSION={susfs_version} predates KSU_SUSFS_PRIORITY_UID_FILTER; "
@@ -328,6 +331,8 @@ def cmd_matrix(args: argparse.Namespace) -> int:
         )
         if os.environ.get("BUILD_SOURCE_EVOLUTION_X", "false") == "true":
             selected_sources.append("evolution-x")
+        if os.environ.get("BUILD_SOURCE_SYNKAEON_6_6", "false") == "true":
+            selected_sources.append("synkaeon-6.6")
         selected_sources.extend(
             _expand_branch_selector(
                 "BUILD_SOURCE_AOSP_PABLO_BRANCH",

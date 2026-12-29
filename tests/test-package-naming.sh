@@ -40,6 +40,15 @@ assert_name \
   MANAGER=bakasu ENABLE_SUSFS=false \
   manager_version_code=35354 manager_commit=177b01443840436b
 
+# Melt + FinaSU + SUSFS
+assert_name \
+  'AK3_marble_MELT_melt_finasu-v2.2.2-28f435b1-code33467_susfs-v2.4.0_r9.zip' \
+  KERNEL_SOURCE=melt ROM_FAMILY=hyperos \
+  MANAGER=finasu ENABLE_SUSFS=true \
+  manager_build_version_name='v2.2.2-28f435b1@master' \
+  manager_build_version_code=33467 manager_commit=28f435b1557d3674 \
+  susfs_reported_version=v2.4.0
+
 # Melt + noroot
 assert_name \
   'AK3_marble_MELT_melt_noroot_r9.zip' \

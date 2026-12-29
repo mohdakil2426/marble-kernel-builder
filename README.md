@@ -6,7 +6,7 @@
 
 <p>
   <em>Pick a kernel source. Pick your root manager. Press run.</em><br/>
-  <sub>Four upstream trees &middot; six source presets &middot; four KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
+  <sub>5 upstream trees &middot; 7 source presets &middot; five KernelSU-family managers &middot; optional SUSFS &middot; zero in-tree patches</sub>
 </p>
 
 <p>
@@ -24,6 +24,7 @@
   <img src="https://img.shields.io/badge/KernelSU--Next-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="KernelSU-Next" />
   <img src="https://img.shields.io/badge/SukiSU--Nova-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="SukiSU-Nova" />
   <img src="https://img.shields.io/badge/BakaSU-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="BakaSU" />
+  <img src="https://img.shields.io/badge/FinaSU-supported-4CAF50?style=flat-square&logo=android&logoColor=white" alt="FinaSU" />
   <img src="https://img.shields.io/badge/LTO-thin_·_full_·_none-8E24AA?style=flat-square" alt="LTO" />
 </p>
 
@@ -67,7 +68,7 @@ The core idea is separation:
    this repo                          upstream kernel trees
    ─────────                          ─────────────────────
    workflows · scripts                Melt · LineageOS · Evolution-X
-   config    · packaging     ──▶      aosp-pablo (16 / 17)
+   config    · packaging     ──▶      Synkaeon (6.6) · aosp-pablo (16 / 17)
                                       (cloned clean, patched only in
    never patched in-tree               the ephemeral CI workspace)
 ```
@@ -76,8 +77,8 @@ Root managers and SUSFS are applied **inside the runner's temp workspace** and t
 
 | | Capability |
 |:---:|---|
-| 🧬 | **6 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, aosp-pablo (16 / 17) |
-| 🔑 | **4 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU-Nova, BakaSU, or clean no-root |
+| 🧬 | **7 source presets** — Melt (HyperOS), LineageOS (23.2 / 24.0), Evolution-X, Synkaeon (6.6), aosp-pablo (16 / 17) |
+| 🔑 | **5 root managers + baseline** — KernelSU, KernelSU-Next, SukiSU-Nova, BakaSU, FinaSU, or clean no-root |
 | 🛡️ | **Optional SUSFS** — pinned `v2.4.0` (recommended) / legacy `v2.2.0` / `v2.1.0` presets, or a custom ref |
 | ⚙️ | **Selectable LTO** — `none` · `thin` (default) · `full`, hardened for free runners |
 | 📦 | **AnyKernel3 ZIPs** — codename verification + automatic boot backup before flashing |
@@ -122,6 +123,7 @@ Presets are named after the project that maintains the tree. Select them with th
 | **`lineageos-23.2`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-23.2` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`lineageos-24.0`** | [`LineageOS/android_kernel_xiaomi_sm8450`](https://github.com/LineageOS/android_kernel_xiaomi_sm8450) | `lineage-24.0` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`evolution-x`** | [`Evolution-X-Devices/kernel_xiaomi_sm8450`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450) | `cnb` | GKI + fragments | 🟠 **LOS-based** ROMs |
+| **`synkaeon-6.6`** | [`Synkaeon-Devices/kernel_xiaomi_sm8450`](https://github.com/Synkaeon-Devices/kernel_xiaomi_sm8450) | `cnb-6.6` | GKI + `waipio_perf` *(6.6, in-tree KSU-Next)* | 🟠 **Synkaeon / Evo X 6.6** |
 | **`aosp-pablo-16`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `16` | GKI + fragments | 🟠 **LOS-based** ROMs |
 | **`aosp-pablo-17`** | [`aosp-pablo/android_kernel_xiaomi_sm8450`](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450) | `17` | GKI + fragments | 🟠 **LOS-based** ROMs |
 
@@ -160,7 +162,7 @@ This is why LOS presets need a newer compiler — the merged config enables armv
 
 A preset may optionally declare `source_patches` in [`config/kernel-sources.json`](config/kernel-sources.json) to apply CI-only patches under `patches/kernel-sources/<preset>/` (gated by `match_refs`, never pushed upstream). **No active preset currently declares `source_patches`**, so this step is a no-op until a tree needs a temporary overlay.
 
-Presets that ship in-tree KernelSU can also set `"in_tree_ksu": true`; matrix builds automatically skip external managers (`manager != "none"`) with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set.
+Presets that ship in-tree KernelSU can also set `"in_tree_ksu": true` (currently **`synkaeon-6.6`**, which ships built-in KernelSU-Next with `KSU_MULTI_MANAGER=y` and no SUSFS); matrix builds automatically skip external managers (`manager != "none"`) with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set.
 
 </details>
 
@@ -176,6 +178,7 @@ Base kernel versions read from each upstream branch's top-level `Makefile` at br
 | **`lineageos-23.2`** | `lineage-23.2` | **5.10.269** | GKI + fragments |
 | **`lineageos-24.0`** | `lineage-24.0` | **5.10.276** | GKI + fragments |
 | **`evolution-x`** | `cnb` | **5.10.269** | GKI + fragments |
+| **`synkaeon-6.6`** | `cnb-6.6` | **6.6.166** *(android15-6.6)* | GKI + `waipio_perf.config` *(in-tree KSU-Next, `CLANG_VERSION=r510928`)* |
 | **`aosp-pablo-16`** | `16` | **5.10.260** | GKI + fragments |
 | **`aosp-pablo-17`** | `17` | **5.10.269** | GKI + fragments |
 
@@ -194,13 +197,14 @@ Only **official upstream** manager repositories are allowlisted at CI time. Rand
 | `kernelsu-next` | ✅ | ✅ | official [`@dev`](https://github.com/KernelSU-Next/KernelSU-Next) → SUSFS switches to [`pershoot@dev-susfs`](https://github.com/pershoot/KernelSU-Next) |
 | `sukisu-nova` | ✅ | ✅ | [`@main`](https://github.com/SukiSU-Nova/SukiSU-Nova) → SUSFS switches to official `@builtin` *(formerly SukiSU Ultra; do not use `builtin-new`)* |
 | `bakasu` | ✅ | ✅ | [`@main`](https://github.com/Baka-SU/BakaSU) — manager-side SUSFS & UI are built in *(formerly ReSukiSU)* |
+| `finasu` | ✅ | ✅ | [`@master`](https://github.com/LyraVoid/FinaSU) — built-in FolkZygisk, Sui & SUSFS (`v2.2.2`, APK `me.yuki.fina`) |
 
 > [!NOTE]
 > **The one sanctioned exception** is `pershoot/KernelSU-Next@dev-susfs` — a CI-proven fork of official `dev` — used *only* for KernelSU-Next + SUSFS, because the official KernelSU-Next SUSFS path is not Marble-compatible. Official **KernelSU + SUSFS stays rejected** until a compatible integration exists.
 >
-> **Rebrands & upstream notes:** `SukiSU-Ultra/SukiSU-Ultra` 301-redirects to `SukiSU-Nova/SukiSU-Nova` (APK `com.sukisu.nova`; upstream `main/kernel/setup.sh` clones from a diverged Forgejo server and swallows checkout errors, so `scripts/patch-manager.sh` clones directly from GitHub and verifies `HEAD` for all managers). `ReSukiSU/ReSukiSU` 301-redirects to `Baka-SU/BakaSU` (APK stays `com.resukisu.resukisu` for upgrade continuity; `KSU_SUSFS` lives in a mutually exclusive `choice` block on `main` and version computation moved to `kernel/Kbuild`).
+> **Rebrands & upstream notes:** `SukiSU-Ultra/SukiSU-Ultra` 301-redirects to `SukiSU-Nova/SukiSU-Nova` (APK `com.sukisu.nova`; upstream `main/kernel/setup.sh` clones from a diverged Forgejo server and swallows checkout errors, so `scripts/patch-manager.sh` clones directly from GitHub and verifies `HEAD` for all managers). `ReSukiSU/ReSukiSU` 301-redirects to `Baka-SU/BakaSU` (APK stays `com.resukisu.resukisu` for upgrade continuity; `KSU_SUSFS` lives in a mutually exclusive `choice` block on `main` and version computation moved to `kernel/Kbuild`). `LyraVoid/FinaSU@master` (`v2.2.2`, APK `me.yuki.fina`) keeps `KSU_SUSFS` under a Tracepoint / SUSFS Inline `choice` block (builder uses default `KSU_HOOK_TRACEPOINT` + `CONFIG_KSU_SUSFS=y`, requiring `CONFIG_KALLSYMS_ALL=y`); its `kernel/Kbuild` defaults `KSU_EXPECTED_SIZE`/`HASH` to upstream KernelSU's placeholder, so `me.yuki.fina` needs `KSU_EXPECTED_SIZE`/`HASH` overrides or `KSU_DYNAMIC_MANAGER=y` opt-in to be trusted.
 
-**For SUSFS builds, use `kernelsu-next`, `sukisu-nova`, or `bakasu`.** SUSFS with `none` or `kernelsu` is blocked at validation.
+**For SUSFS builds, use `kernelsu-next`, `sukisu-nova`, `bakasu`, or `finasu`.** SUSFS with `none` or `kernelsu` is blocked at validation.
 
 <details>
 <summary><b>SUSFS pins &amp; userspace module</b></summary>
@@ -217,7 +221,7 @@ Kernel branch `gki-android12-5.10`, from [`simonpunk/susfs4ksu`](https://gitlab.
 | `v2.1.0` | `86114db0c49f20fa7857b8b559f3ab87cbc2d00d` | Legacy pinned commit (WildKernels GKI r4 pin; incompatible with latest upstream refs) |
 | `custom` | User `susfs_ref` input | Custom branch, tag, or commit SHA |
 
-All three SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova@builtin`, `bakasu@main`) enable `KSU_SUSFS_PRIORITY_UID_FILTER` (`default y`), so use `latest` or `v2.4.0` with current upstream refs. The kernel side is only half of SUSFS — after flashing `kernelsu-next` or `sukisu-nova`, also install the matching **[userspace module](https://github.com/sidex15/susfs4ksu-module/releases)** and configure your hiding rules. **`BakaSU` ships a built-in SUSFS UI + `ksud`** and does not require `sidex15/susfs4ksu-module`. The final config is verified to contain `CONFIG_KSU=y` and `CONFIG_KSU_SUSFS=y`.
+All four SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova@builtin`, `bakasu@main`, `finasu@master`) enable `KSU_SUSFS_PRIORITY_UID_FILTER` (`default y`), so use `latest` or `v2.4.0` with current upstream refs. The kernel side is only half of SUSFS — after flashing `kernelsu-next` or `sukisu-nova`, also install the matching **[userspace module](https://github.com/sidex15/susfs4ksu-module/releases)** and configure your hiding rules. **`BakaSU` ships a built-in SUSFS UI + `ksud`** and does not require `sidex15/susfs4ksu-module`; **`FinaSU` also provides built-in SUSFS controls in its manager**. The final config is verified to contain `CONFIG_KSU=y` and `CONFIG_KSU_SUSFS=y`.
 
 </details>
 
@@ -225,7 +229,7 @@ All three SUSFS managers (`kernelsu-next` via `pershoot@dev-susfs`, `sukisu-nova
 
 ## ⚙️ How a build runs
 
-Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating per-family seed/fan-out matrices via [`scripts/marble.py`](scripts/marble.py), prefetching shared refs + a `susfs4ksu-bundle.tar.gz` tarball once in `setup`, calling reusable **`build-core.yml`** across **`melt`/`los` lanes**, then running one batched **`finalize`** job (summary + `actions/attest`, **30→1** VM).
+Two workflows do the work: **`build-matrix.yml`** is the entrypoint you use, generating per-family seed/fan-out matrices via [`scripts/marble.py`](scripts/marble.py), prefetching shared refs + a `susfs4ksu-bundle.tar.gz` tarball once in `setup`, calling reusable **`build-core.yml`** across **`melt`/`los` lanes**, then running one batched **`finalize`** job (summary + `actions/attest`, **37→1** VM).
 
 ```mermaid
 flowchart TD
@@ -234,7 +238,7 @@ flowchart TD
     B --> SL["🌱 seed-los<br/><sub>cache_mode=seed</sub>"]
     SM --> FM["🔧 fanout-melt<br/><sub>restore-only · max-parallel: 16</sub>"]
     SL --> FL["🔧 fanout-los<br/><sub>restore-only · max-parallel: 16</sub>"]
-    SM & FM & SL & FL --> D["📋 finalize<br/><sub>summary + batched actions/attest (30→1 VM)</sub>"]
+    SM & FM & SL & FL --> D["📋 finalize<br/><sub>summary + batched actions/attest (37→1 VM)</sub>"]
     D --> E{"create_draft_release?"}
     E -->|yes| F["🚀 ZIP-only draft release<br/><sub>contents: write only · marble-&lt;tag&gt;-rN</sub>"]
     E -->|no| G["📦 artifacts only"]
@@ -280,15 +284,17 @@ flowchart LR
 | `build_source_melt` | `false` | src. Melt · melt-rebase · HyperOS |
 | `build_source_lineageos_branch` | `none` | src. LineageOS · branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
+| `build_source_synkaeon_6_6` | `false` | src. Synkaeon 6.6 · cnb-6.6 · in-tree KSU-Next |
 | `build_source_aosp_pablo_branch` | `none` | src. aosp-pablo · branch: `none` · `16` · `17` · `both` |
-| `build_source_all` | `false` | src. ALL · 6 presets |
+| `build_source_all` | `false` | src. ALL · 7 presets |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |
 | `build_none` | `false` | Baseline no-root kernel |
 | `build_kernelsu` | `false` | KernelSU (auto no-SUSFS routing in matrix runs) |
 | `build_kernelsu_next` | `false` | KernelSU-Next |
 | `build_sukisu_nova` | `false` | SukiSU-Nova (formerly SukiSU Ultra) |
 | `build_bakasu` | `false` | BakaSU (formerly ReSukiSU) |
-| `enable_susfs` | `false` | Applies to KSU-Next, SukiSU-Nova, BakaSU |
+| `build_finasu` | `false` | FinaSU (FolkZygisk, Sui, SUSFS) |
+| `enable_susfs` | `false` | Applies to KSU-Next, SukiSU-Nova, BakaSU, FinaSU |
 | `susfs_version` | `latest` | `latest` · `v2.4.0` · `v2.2.0` · `v2.1.0` · `custom` |
 | `susfs_ref` | *(empty)* | Branch/tag/commit — only with `custom` |
 | `toolchain` | **`auto`** | `auto` picks the preset's recommendation · or force `android-r416183b` / `llvm-22.1.8` |
@@ -301,7 +307,7 @@ flowchart LR
 | `allow_in_tree_ksu_conflicts` | `false` | Allow external managers on sources marked `in_tree_ksu` |
 | `use_env_container` | `false` | Run builds inside pre-built GHCR `marble-env-*` containers (requires merging `build-env-images.yml` to `main`, running it once, and flipping images Public) |
 
-Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **23/25** workflow inputs. In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `30` entries).
+Ticking several `build_*` boxes runs per-family `seed-melt`/`seed-los` jobs first (to warm ccache + ThinLTO), then fans out `fanout-melt`/`fanout-los` in `restore-only` mode (`max-parallel: 16`, `fail-fast: false`), using **25/25** workflow inputs (GitHub's hard limit — adding another input requires consolidating existing ones). In matrix runs with `enable_susfs=true`, `none` and `kernelsu` are auto-routed to `enable_susfs=false` with a `::warning::` (direct `validate-inputs` still rejects them). Sources marked `"in_tree_ksu": true` (`synkaeon-6.6`) skip external managers with a `::warning::` unless `allow_in_tree_ksu_conflicts=true` (`ALLOW_IN_TREE_KSU_CONFLICTS=true`) is set (all-sources × all-managers yields `37` entries; `42` with override).
 
 </details>
 
@@ -372,7 +378,7 @@ AK3_marble_<FAMILY>_<source>[_kver-X.Y.Z]_<manager>[-version][-codeN][_susfs-vX.
            │        │        │            └ manager id, or "noroot" for a baseline build
            │        │        └ kernel version from Makefile (omitted if unavailable)
            │        └ preset id
-           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · aosp-pablo-16 · aosp-pablo-17)
+           └ MELT (melt) or LOS (lineageos-23.2 · lineageos-24.0 · evolution-x · synkaeon-6.6 · aosp-pablo-16 · aosp-pablo-17)
 ```
 
 ```text
@@ -391,7 +397,7 @@ AK3_marble_MELT_melt_kver-5.10.266_noroot_r124.zip
 
 <br/>
 
-Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>` (shortened to `marble-all-r<run>` for all 6 presets or `marble-multi-Nsrc-r<run>` for >2 sources).
+Tick **`create_draft_release`** on the same run. The release job is gated on *every* selected build **and** the combined summary succeeding, then creates draft tag `marble-<source(s)>-r<run>` (shortened to `marble-all-r<run>` for all 7 presets or `marble-multi-Nsrc-r<run>` for >2 sources).
 
 - Assets are **flashable ZIPs only** — checksums and metadata stay in Actions artifacts.
 - Checksums are re-verified by `prepare-promoted-release.sh` before anything is attached.
@@ -411,7 +417,7 @@ Each step proves one new variable. Verify before moving on.
 |:---:|---|---|
 | **1** | `melt` · `build_none` · `lto=thin` · `image-only` | Toolchain, packaging, your flash process |
 | **2** | `melt` · one manager · SUSFS **off** | Manager integration |
-| **3** | `melt` · `kernelsu-next` / `sukisu-nova` / `bakasu` · SUSFS **on** | The boot-proven root path |
+| **3** | `melt` · `kernelsu-next` / `sukisu-nova` / `bakasu` / `finasu` · SUSFS **on** | The boot-proven root path |
 | **4** | LOS preset · `toolchain=auto` · `build_none` first | The armv9 / GKI-fragment path |
 | **5** | Multi-manager matrix · optional draft release | Fan-out and release plumbing |
 
@@ -451,6 +457,7 @@ Every moving input is pinned and recorded. Full table: [`docs/versions.md`](docs
 | **KernelSU-Next** | official `@dev` · SUSFS `pershoot@dev-susfs` |
 | **SukiSU-Nova** | `SukiSU-Nova/SukiSU-Nova@main` · SUSFS `@builtin` *(formerly SukiSU Ultra)* |
 | **BakaSU** | `Baka-SU/BakaSU@main` *(formerly ReSukiSU)* |
+| **FinaSU** | `LyraVoid/FinaSU@master` (`v2.2.2`, `28f435b1…`) |
 
 Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**, or immediately after upstream breaks CI.
 
@@ -464,7 +471,7 @@ Review `config/susfs-refs.json` and `config/managers.json` every **2–4 weeks**
 | **Actions** | Every third-party action pinned to an immutable commit SHA · Dependabot weekly |
 | **Toolchains** | Clang verified against its pinned commit before checkout; LLVM SHA-256 checked before extraction |
 | **Provenance** | OIDC-backed [artifact attestations](https://github.com/mohdakil2426/marble-kernel-builder/attestations) on every final ZIP |
-| **Permissions** | `jobs.build`: `contents: read`, `packages: read` (step-scoped `GH_TOKEN`); `jobs.save-cache`: isolated `packages: write` (`seed` + `ghcr-oras`); `finalize`: batched `actions/attest` (`id-token: write`, `attestations: write`, `actions: read` — 30→1 VM); `release`: isolated `contents: write` |
+| **Permissions** | `jobs.build`: `contents: read`, `packages: read` (step-scoped `GH_TOKEN`); `jobs.save-cache`: isolated `packages: write` (`seed` + `ghcr-oras`); `finalize`: batched `actions/attest` (`id-token: write`, `attestations: write`, `actions: read` — 37→1 VM); `release`: isolated `contents: write` |
 | **Policy** | Manager/SUSFS/LTO allowlists and `in_tree_ksu` guard enforced **before** the matrix fans out |
 | **Object caches** | `GHCR + ORAS v1.5.0` default (`gha` fallback); per-family seed jobs save ccache (`4G`/`6G`) + ThinLTO even on failure; fanout jobs run `restore-only` |
 | **Concurrency** | Groups keyed on source + toolchain + LTO + SUSFS + scope, so unrelated builds never cancel each other |
@@ -512,6 +519,7 @@ marble-kernel-builder/
 - [Melt / HyperOS](https://github.com/mohdakil2426/android_kernel_xiaomi_marble)
 - [LineageOS SM8450](https://github.com/LineageOS/android_kernel_xiaomi_sm8450)
 - [Evolution-X SM8450](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm8450)
+- [Synkaeon SM8450 (6.6)](https://github.com/Synkaeon-Devices/kernel_xiaomi_sm8450)
 - [aosp-pablo SM8450](https://github.com/aosp-pablo/android_kernel_xiaomi_sm8450)
 
 **Tooling**
@@ -529,6 +537,7 @@ marble-kernel-builder/
 - [pershoot `dev-susfs`](https://github.com/pershoot/KernelSU-Next)
 - [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) *(formerly SukiSU Ultra)*
 - [BakaSU](https://github.com/Baka-SU/BakaSU) *(formerly ReSukiSU)*
+- [FinaSU](https://github.com/LyraVoid/FinaSU)
 
 **SUSFS**
 
@@ -544,7 +553,7 @@ marble-kernel-builder/
 
 This builder is glue. The hard parts belong to other people.
 
-**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU-Nova team](https://github.com/SukiSU-Nova)** *(formerly SukiSU Ultra)* · **[BakaSU team](https://github.com/Baka-SU)** *(formerly ReSukiSU)* · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X and aosp-pablo maintainers** — the kernel trees · **the marble community** — HyperOS and LOS-family device support.
+**[osm0sis](https://github.com/osm0sis)** — AnyKernel3 · **[tiann](https://github.com/tiann)** — KernelSU · **[KernelSU-Next team](https://github.com/KernelSU-Next)** · **[pershoot](https://github.com/pershoot)** — the KSU-Next SUSFS path · **[SukiSU-Nova team](https://github.com/SukiSU-Nova)** *(formerly SukiSU Ultra)* · **[BakaSU team](https://github.com/Baka-SU)** *(formerly ReSukiSU)* · **[FinaSU team](https://github.com/LyraVoid/FinaSU)** · **[simonpunk](https://gitlab.com/simonpunk)** — susfs4ksu · **[sidex15](https://github.com/sidex15)** — SUSFS module · **[WildKernels](https://github.com/WildKernels)** — reference CI, LTO and cache patterns · **Melt, LineageOS, Evolution-X, Synkaeon and aosp-pablo maintainers** — the kernel trees · **the marble community** — HyperOS and LOS-family device support.
 
 🙏 Thank you to everyone who publishes their work openly.
 

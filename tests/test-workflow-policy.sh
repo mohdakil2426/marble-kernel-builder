@@ -275,7 +275,7 @@ grep -Fq 'concurrency:' "${wrapper}" || {
   exit 1
 }
 
-for preset in melt evolution_x; do
+for preset in melt evolution_x synkaeon_6_6; do
   grep -Fq "build_source_${preset}:" "${matrix}" || {
     echo "FAIL: matrix workflow missing kernel source checkbox: build_source_${preset}" >&2
     exit 1
@@ -330,11 +330,11 @@ grep -Fq 'build_source_all:' "${matrix}" || {
   echo "FAIL: matrix workflow missing build_source_all checkbox" >&2
   exit 1
 }
-grep -Fq 'src. ALL · 6 presets' "${matrix}" || {
-  echo "FAIL: build_source_all description should say 'src. ALL · 6 presets'" >&2
+grep -Fq 'src. ALL · 7 presets' "${matrix}" || {
+  echo "FAIL: build_source_all description should say 'src. ALL · 7 presets'" >&2
   exit 1
 }
-for mgr_input in build_sukisu_nova build_bakasu; do
+for mgr_input in build_sukisu_nova build_bakasu build_finasu; do
   grep -Fq "${mgr_input}:" "${matrix}" || {
     echo "FAIL: matrix workflow missing manager input: ${mgr_input}" >&2
     exit 1
@@ -406,6 +406,10 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
   exit 1
 }
 
+grep -Fq 'BUILD_SOURCE_SYNKAEON_6_6: ${{ inputs.build_source_synkaeon_6_6 }}' "${matrix}" || {
+  echo "FAIL: matrix workflow does not wire build_source_synkaeon_6_6 to the generator" >&2
+  exit 1
+}
 grep -Fq 'BUILD_SOURCE_LINEAGEOS_BRANCH: ${{ inputs.build_source_lineageos_branch }}' "${matrix}" || {
   echo "FAIL: matrix workflow does not wire the lineageos branch selector to the generator" >&2
   exit 1
@@ -876,12 +880,13 @@ input_count="$(awk '
   in_inputs && /^      [a-z0-9_]+:/ { count++ }
   END { print count+0 }
 ' "${matrix}")"
-[[ "${input_count}" -eq 23 ]] || {
-  echo "FAIL: expected 23 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
+[[ "${input_count}" -eq 25 ]] || {
+  echo "FAIL: expected 25 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
   exit 1
 }
 concurrency_block="$(awk '/^concurrency:/{f=1; next} f && /^[a-z]/{exit} f' "${matrix}")"
 for conc_key in \
+  inputs.build_source_synkaeon_6_6 \
   inputs.susfs_version \
   inputs.susfs_ref \
   inputs.source_ref \
@@ -890,7 +895,8 @@ for conc_key in \
   inputs.ccache_compress \
   inputs.create_draft_release \
   inputs.allow_in_tree_ksu_conflicts \
-  inputs.use_env_container
+  inputs.use_env_container \
+  inputs.build_finasu
 do
   grep -Fq "${conc_key}" <<<"${concurrency_block}" || {
     echo "FAIL: build-matrix.yml concurrency.group missing ${conc_key}" >&2

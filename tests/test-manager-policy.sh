@@ -53,6 +53,7 @@ expected = {
     "kernelsu-next": "KernelSU-Next/KernelSU-Next",
     "sukisu-nova": "SukiSU-Nova/SukiSU-Nova",
     "bakasu": "Baka-SU/BakaSU",
+    "finasu": "LyraVoid/FinaSU",
 }
 actual = {name: entry["repo"] for name, entry in managers.items()}
 if actual != expected:
@@ -83,8 +84,9 @@ if SOURCE_REPO=owner/repo SOURCE_REF=main MANAGER=kernelsu-next MANAGER_REF=dev 
 fi
 expect_validation_success sukisu-nova true
 expect_validation_success bakasu true
+expect_validation_success finasu true
 
-for susfs_mgr in kernelsu-next sukisu-nova bakasu; do
+for susfs_mgr in kernelsu-next sukisu-nova bakasu finasu; do
   SOURCE_REPO=owner/repo \
   SOURCE_REF=main \
   MANAGER="${susfs_mgr}" \

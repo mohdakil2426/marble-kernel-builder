@@ -31,6 +31,7 @@ manager_root_candidates=(
   "${KERNEL_DIR}/KernelSU"
   "${KERNEL_DIR}/SukiSU-Nova"
   "${KERNEL_DIR}/BakaSU"
+  "${KERNEL_DIR}/FinaSU"
   "${KERNEL_DIR}/SukiSU-Ultra"
   "${KERNEL_DIR}/SukiSU"
   "${KERNEL_DIR}/ReSukiSU"
@@ -54,6 +55,8 @@ makefile_candidates=(
   "${KERNEL_DIR}/SukiSU-Nova/kernel/Makefile"
   "${KERNEL_DIR}/BakaSU/kernel/Kbuild"
   "${KERNEL_DIR}/BakaSU/kernel/Makefile"
+  "${KERNEL_DIR}/FinaSU/kernel/Kbuild"
+  "${KERNEL_DIR}/FinaSU/kernel/Makefile"
   "${KERNEL_DIR}/SukiSU-Ultra/kernel/Kbuild"
   "${KERNEL_DIR}/SukiSU-Ultra/kernel/Makefile"
   "${KERNEL_DIR}/SukiSU/kernel/Kbuild"
@@ -93,7 +96,8 @@ fi
 wild_base_for_manager() {
   local commits="$1"
   case "${MANAGER}" in
-    kernelsu)
+    kernelsu|finasu)
+      # KernelSU and FinaSU kernel/Kbuild use: 30000 + commits.
       echo "${MANAGER_VERSION_BASE:-30000}"
       ;;
     bakasu)

@@ -40,14 +40,14 @@ assert [item["label"] for item in items] == [
 ]
 PY
 
-# Test BUILD_SOURCE_ALL (all 6 active presets)
+# Test BUILD_SOURCE_ALL (all 7 active presets; synkaeon-6.6 skips external managers due to in_tree_ksu)
 all_matrix="$(
   BUILD_SOURCE_ALL=true \
   BUILD_KERNELSU_NEXT=true \
   ENABLE_SUSFS=true \
   GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
-  bash scripts/generate-build-matrix.sh
+  bash scripts/generate-build-matrix.sh 2>/dev/null
 )"
 "${PYTHON}" - "${all_matrix}" <<'PY'
 import json
@@ -56,6 +56,36 @@ data = json.loads(sys.argv[1])
 sources = [item["kernel_source"] for item in data["include"]]
 assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo-16", "aosp-pablo-17"], sources
 PY
+
+# Test synkaeon-6.6 alone with none -> 1 job
+synk_matrix="$(
+  BUILD_SOURCE_SYNKAEON_6_6=true \
+  BUILD_NONE=true \
+  GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh
+)"
+"${PYTHON}" - "${synk_matrix}" <<'PY'
+import json
+import sys
+items = json.loads(sys.argv[1])["include"]
+assert len(items) == 1 and items[0]["kernel_source"] == "synkaeon-6.6" and items[0]["manager"] == "none", items
+PY
+
+# Test synkaeon-6.6 with external manager (no override) -> empty-matrix failure
+synk_err="${TMPDIR:-/tmp}/matrix-gen-synk-err.$$"
+trap 'rm -f "${synk_err}"' EXIT
+if BUILD_SOURCE_SYNKAEON_6_6=true BUILD_KERNELSU_NEXT=true GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>"${synk_err}"; then
+  echo "FAIL: synkaeon-6.6 with external manager should fail when conflicts are disallowed" >&2
+  exit 1
+fi
+grep -q 'No compatible (source, manager) pairs remain' "${synk_err}" || {
+  echo "FAIL: expected clean empty-matrix error message for synkaeon-6.6" >&2
+  cat "${synk_err}" >&2
+  exit 1
+}
 
 # Test lineageos branch selector (lineage-23.2 / lineage-24.0 / both)
 for branch_spec in \
@@ -234,7 +264,7 @@ grep -q 'No compatible (source, manager) pairs remain' "${empty_err}" || {
   exit 1
 }
 
-# Synthetic in_tree_ksu source skips external managers in all-sources matrix (26 entries vs 30 with override)
+# Synthetic in_tree_ksu source skips external managers in all-sources matrix (32 entries: melt + synkaeon-6.6 = none only; 42 with override)
 ksu_all_matrix="$(
   cd "${ksu_tmp}"
   BUILD_SOURCE_ALL=true \
@@ -243,6 +273,7 @@ ksu_all_matrix="$(
   BUILD_KERNELSU_NEXT=true \
   BUILD_SUKISU_NOVA=true \
   BUILD_BAKASU=true \
+  BUILD_FINASU=true \
   ENABLE_SUSFS=true \
   GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
@@ -253,13 +284,20 @@ grep -q '::warning::.*melt includes in-tree KernelSU' "${ksu_all_err}" || {
   cat "${ksu_all_err}" >&2
   exit 1
 }
+grep -q '::warning::.*synkaeon-6.6 includes in-tree KernelSU' "${ksu_all_err}" || {
+  echo "FAIL: all-sources matrix should warn when skipping synkaeon-6.6 external managers" >&2
+  cat "${ksu_all_err}" >&2
+  exit 1
+}
 "${PYTHON}" - "${ksu_all_matrix}" <<'PY'
 import json
 import sys
 items = json.loads(sys.argv[1])["include"]
-assert len(items) == 26, f"expected 26 entries with synthetic in_tree_ksu on melt, got {len(items)}"
+assert len(items) == 32, f"expected 32 entries with synthetic in_tree_ksu on melt + synkaeon-6.6, got {len(items)}"
 melt_items = [item for item in items if item["kernel_source"] == "melt"]
 assert len(melt_items) == 1 and melt_items[0]["manager"] == "none", melt_items
+synk_items = [item for item in items if item["kernel_source"] == "synkaeon-6.6"]
+assert len(synk_items) == 1 and synk_items[0]["manager"] == "none", synk_items
 PY
 
 ksu_override_matrix="$(
@@ -270,6 +308,7 @@ ksu_override_matrix="$(
   BUILD_KERNELSU_NEXT=true \
   BUILD_SUKISU_NOVA=true \
   BUILD_BAKASU=true \
+  BUILD_FINASU=true \
   ENABLE_SUSFS=true \
   ALLOW_IN_TREE_KSU_CONFLICTS=true \
   GITHUB_OUTPUT=/dev/null \
@@ -280,12 +319,14 @@ ksu_override_matrix="$(
 import json
 import sys
 items = json.loads(sys.argv[1])["include"]
-assert len(items) == 30, f"expected 30 entries with ALLOW_IN_TREE_KSU_CONFLICTS=true, got {len(items)}"
+assert len(items) == 42, f"expected 42 entries with ALLOW_IN_TREE_KSU_CONFLICTS=true, got {len(items)}"
 melt_items = [item for item in items if item["kernel_source"] == "melt"]
-assert len(melt_items) == 5, melt_items
+assert len(melt_items) == 6, melt_items
+synk_items = [item for item in items if item["kernel_source"] == "synkaeon-6.6"]
+assert len(synk_items) == 6, synk_items
 PY
 
-# All 6 active sources x all 5 managers with ENABLE_SUSFS=true -> 30 entries
+# All 7 active sources x all 6 managers with ENABLE_SUSFS=true -> 37 entries (synkaeon-6.6 skips external managers)
 all_mgr_err="${ksu_tmp}/all-mgr.err"
 all_mgr_out="${ksu_tmp}/all-mgr.out"
 all_mgr_matrix="$(
@@ -295,6 +336,7 @@ all_mgr_matrix="$(
   BUILD_KERNELSU_NEXT=true \
   BUILD_SUKISU_NOVA=true \
   BUILD_BAKASU=true \
+  BUILD_FINASU=true \
   ENABLE_SUSFS=true \
   GITHUB_OUTPUT="${all_mgr_out}" \
   PYTHON="${PYTHON}" \
@@ -308,12 +350,19 @@ grep -q '::warning::kernelsu does not support SUSFS in config/managers.json; bui
   echo "FAIL: all-managers + SUSFS should warn for kernelsu" >&2
   exit 1
 }
+grep -q '::warning::.*synkaeon-6.6 includes in-tree KernelSU' "${all_mgr_err}" || {
+  echo "FAIL: all-sources + all-managers should warn when skipping synkaeon-6.6 external managers" >&2
+  cat "${all_mgr_err}" >&2
+  exit 1
+}
 "${PYTHON}" - "${all_mgr_matrix}" "${all_mgr_out}" <<'PY'
 import json
 import sys
 data = json.loads(sys.argv[1])
 items = data["include"]
-assert len(items) == 30, f"expected 30 entries, got {len(items)}"
+assert len(items) == 37, f"expected 37 entries, got {len(items)}"
+synk_items = [item for item in items if item["kernel_source"] == "synkaeon-6.6"]
+assert len(synk_items) == 1 and synk_items[0]["manager"] == "none", synk_items
 for item in items:
     if item["manager"] in ("none", "kernelsu"):
         assert item["enable_susfs"] == "false", item
@@ -337,20 +386,45 @@ required_keys = [
 for key in required_keys:
     assert key in outputs, f"missing GITHUB_OUTPUT key: {key}"
 
-assert outputs["total_jobs"] == "30", outputs["total_jobs"]
+assert outputs["total_jobs"] == "37", outputs["total_jobs"]
 assert outputs["has_fanout"] == "true"
 assert outputs["has_seed_melt"] == "true"
 assert outputs["has_fanout_melt"] == "true"
 assert outputs["has_seed_los"] == "true"
 assert outputs["has_fanout_los"] == "true"
 assert outputs["has_susfs"] == "true"
-assert len(json.loads(outputs["seed_matrix"])["include"]) == 6
-assert len(json.loads(outputs["fanout_matrix"])["include"]) == 24
+assert len(json.loads(outputs["seed_matrix"])["include"]) == 7
+assert len(json.loads(outputs["fanout_matrix"])["include"]) == 30
 assert len(json.loads(outputs["seed_melt_matrix"])["include"]) == 1
-assert len(json.loads(outputs["fanout_melt_matrix"])["include"]) == 4
-assert len(json.loads(outputs["seed_los_matrix"])["include"]) == 5
-assert len(json.loads(outputs["fanout_los_matrix"])["include"]) == 20
-assert outputs["unique_managers"] == "bakasu,kernelsu,kernelsu-next,sukisu-nova", outputs["unique_managers"]
+assert len(json.loads(outputs["fanout_melt_matrix"])["include"]) == 5
+assert len(json.loads(outputs["seed_los_matrix"])["include"]) == 6
+assert len(json.loads(outputs["fanout_los_matrix"])["include"]) == 25
+assert outputs["unique_managers"] == "bakasu,finasu,kernelsu,kernelsu-next,sukisu-nova", outputs["unique_managers"]
 PY
+
+# All 7 active sources x all 6 managers with ALLOW_IN_TREE_KSU_CONFLICTS=true -> 42 entries
+all_override_matrix="$(
+  BUILD_SOURCE_ALL=true \
+  BUILD_NONE=true \
+  BUILD_KERNELSU=true \
+  BUILD_KERNELSU_NEXT=true \
+  BUILD_SUKISU_NOVA=true \
+  BUILD_BAKASU=true \
+  BUILD_FINASU=true \
+  ENABLE_SUSFS=true \
+  ALLOW_IN_TREE_KSU_CONFLICTS=true \
+  GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh 2>/dev/null
+)"
+"${PYTHON}" - "${all_override_matrix}" <<'PY'
+import json
+import sys
+items = json.loads(sys.argv[1])["include"]
+assert len(items) == 42, f"expected 42 entries with ALLOW_IN_TREE_KSU_CONFLICTS=true, got {len(items)}"
+PY
+
+rm -f "${pa_gr_err}" "${ksun_err}" "${ksun_out}" "${none_out}" "${synk_err}"
+rm -rf "${ksu_tmp}"
 
 echo "Matrix generator tests passed"

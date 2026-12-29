@@ -61,7 +61,7 @@ RE_MGR_VERSION = re.compile(
     r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) version:\s*(\d+)(?:\s+\[([^\]]+)\])?"
 )
 RE_MGR_CODE = re.compile(r"-- (?:ReSukiSU|BakaSU) version code:\s*(\d+)")
-RE_MGR_NAME = re.compile(r"-- (?:ReSukiSU|BakaSU) version name:\s*(.+)")
+RE_MGR_NAME = re.compile(r"-- (?:(?:ReSukiSU|BakaSU) version name|KernelSU version full):\s*(.+)")
 RE_MGR_TAG = re.compile(
     r"-- (?:KernelSU(?:-Next)?|SukiSU(?:-(?:Ultra|Nova))?|ReSukiSU|BakaSU) tag:\s*(.+)"
 )
@@ -178,6 +178,18 @@ def short_commit(value: str) -> str:
     if not value or value == "unknown":
         return "unknown"
     return value[:7]
+
+
+def format_kernel_base(info: dict[str, str]) -> str:
+    explicit = (info.get("kernel_base") or "").strip()
+    if explicit:
+        return explicit
+    kver = (info.get("kernel_version") or "").strip()
+    if kver.startswith("6.6."):
+        return "android15-6.6"
+    if (info.get("kernel_source") or "").strip() == "synkaeon-6.6":
+        return "android15-6.6"
+    return "android12-5.10"
 
 
 def is_valid_git_ref(ref: str) -> bool:
@@ -399,6 +411,7 @@ def read_artifact_info(artifact_dir: Path) -> dict[str, str]:
     overlay("kernel_source", src.get("preset"))
     overlay("kernel_source_display", src.get("display"))
     overlay("kernel_source_author", src.get("author"))
+    overlay("kernel_base", src.get("kernel_base"))
     overlay("rom_family", src.get("rom_family"))
     overlay("rom_support", src.get("rom_support"))
     overlay("supported_rom_label", src.get("supported_rom_label"))

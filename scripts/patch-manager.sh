@@ -60,7 +60,7 @@ fi
 
 # Verify upstream setup scripts did not silently fall back to a different commit.
 verified_dir=""
-for candidate in KernelSU-Next KernelSU SukiSU-Nova BakaSU SukiSU-Ultra SukiSU ReSukiSU; do
+for candidate in KernelSU-Next KernelSU SukiSU-Nova BakaSU FinaSU SukiSU-Ultra SukiSU ReSukiSU; do
   if [[ -e "${candidate}/.git" ]]; then
     verified_dir="${candidate}"
     break

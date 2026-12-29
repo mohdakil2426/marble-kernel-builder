@@ -176,6 +176,7 @@ def cmd_write_build_info(_args: argparse.Namespace) -> int:
             "preset": info.get("kernel_source", ""),
             "display": info.get("kernel_source_display", ""),
             "author": info.get("kernel_source_author", ""),
+            "kernel_base": info.get("kernel_base", ""),
             "rom_family": info.get("rom_family", ""),
             "rom_support": info.get("rom_support", ""),
             "supported_rom_label": info.get("supported_rom_label", ""),

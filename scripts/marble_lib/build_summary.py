@@ -13,6 +13,7 @@ from .common import (
     badge_encode,
     die,
     emit_cache_section,
+    format_kernel_base,
     format_size,
     load_env,
     load_managers_optional,
@@ -180,7 +181,7 @@ def cmd_build_summary(_args: argparse.Namespace) -> int:
         else:
             lines.append(f"| 👤 **Kernel Source** | **{ks_label}** (`{ks_id}`) |")
 
-    lines.append("| 🧬 **Kernel Base** | `android12-5.10` |")
+    lines.append(f"| 🧬 **Kernel Base** | `{format_kernel_base(info)}` |")
     lines.append(f"| 🛠️ **Build Scope** | `{build_scope}` |")
     if package_family:
         lines.append(f"| 🏷️ **Package Family** | `{package_family}` |")

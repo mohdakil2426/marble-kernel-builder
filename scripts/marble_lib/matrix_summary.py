@@ -19,6 +19,7 @@ from .common import (
     emit_warning,
     format_byte_size,
     format_ccache_hits,
+    format_kernel_base,
     format_size,
     load_env,
     load_managers_optional,
@@ -1028,7 +1029,7 @@ def _append_group_config_rows(
     lines.append(
         f"| 📦 **Source** | [`{source_ref} @ {short_commit(source_commit)}`](https://github.com/{source_repo}/commit/{source_commit}) |"
     )
-    lines.append("| 🧬 **Kernel base** | `android12-5.10` |")
+    lines.append(f"| 🧬 **Kernel base** | `{format_kernel_base(info)}` |")
     if defconfig:
         if defconfig_mode:
             lines.append(f"| 🧾 **Defconfig** | `{defconfig}` · mode `{defconfig_mode}` |")

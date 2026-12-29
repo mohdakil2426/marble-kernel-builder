@@ -17,7 +17,7 @@ assert_contains() {
   fi
 }
 
-# Exactly 6 presets (no pa-gr)
+# Exactly 7 presets (no pa-gr)
 "${PYTHON}" - <<'PY'
 import json
 from pathlib import Path
@@ -28,12 +28,16 @@ expected = {
     "lineageos-23.2",
     "lineageos-24.0",
     "evolution-x",
+    "synkaeon-6.6",
     "aosp-pablo-16",
     "aosp-pablo-17",
 }
 assert set(presets) == expected, f"unexpected presets: {sorted(presets)}"
-assert len(presets) == 6, len(presets)
+assert len(presets) == 7, len(presets)
 assert "pa-gr-calcite" not in presets and "pa-gr-vauxite" not in presets
+assert presets["synkaeon-6.6"]["in_tree_ksu"] is True
+assert presets["synkaeon-6.6"]["kernel_base"] == "android15-6.6"
+assert "vendor/waipio_perf.config" in presets["synkaeon-6.6"]["config_fragments"]
 PY
 
 # Default melt preset
@@ -59,6 +63,7 @@ for preset_repo in \
   "lineageos-23.2|LineageOS/android_kernel_xiaomi_sm8450|lineage-23.2|LineageOS" \
   "lineageos-24.0|LineageOS/android_kernel_xiaomi_sm8450|lineage-24.0|LineageOS" \
   "evolution-x|Evolution-X-Devices/kernel_xiaomi_sm8450|cnb|Evolution-X" \
+  "synkaeon-6.6|Synkaeon-Devices/kernel_xiaomi_sm8450|cnb-6.6|Synkaeon" \
   "aosp-pablo-16|aosp-pablo/android_kernel_xiaomi_sm8450|16|aosp-pablo" \
   "aosp-pablo-17|aosp-pablo/android_kernel_xiaomi_sm8450|17|aosp-pablo"
 do
@@ -78,6 +83,17 @@ do
   assert_contains "${out}" "KERNEL_SOURCE_AUTHOR=${author}"
   assert_contains "${out}" "ROM_FAMILY=los"
 done
+
+# synkaeon-6.6 resolves kernel_base=android15-6.6 and vendor/waipio_perf.config
+out="$(
+  cd "${tmp_dir}"
+  rm -rf release
+  mkdir -p release
+  KERNEL_SOURCE=synkaeon-6.6 SOURCE_REF='' PYTHON="${PYTHON}" bash scripts/resolve-kernel-source.sh >/dev/null
+  cat release/kernel-source.env
+)"
+assert_contains "${out}" "KERNEL_BASE=android15-6.6"
+assert_contains "${out}" "vendor/waipio_perf.config"
 
 # Optional source_ref override
 out="$(
@@ -149,6 +165,11 @@ assert_name \
 assert_name \
   'AK3_marble_LOS_evolution-x_kver-5.10.269_noroot_r9.zip' \
   KERNEL_SOURCE=evolution-x ROM_FAMILY=los KERNEL_VERSION=5.10.269 \
+  MANAGER=none ENABLE_SUSFS=false
+
+assert_name \
+  'AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r9.zip' \
+  KERNEL_SOURCE=synkaeon-6.6 ROM_FAMILY=los KERNEL_VERSION=6.6.166 \
   MANAGER=none ENABLE_SUSFS=false
 
 assert_name \

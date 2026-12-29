@@ -21,6 +21,7 @@ ALL_PRESETS = [
     ("lineageos-23.2", "LOS"),
     ("lineageos-24.0", "LOS"),
     ("evolution-x", "LOS"),
+    ("synkaeon-6.6", "LOS"),
     ("aosp-pablo-16", "LOS"),
     ("aosp-pablo-17", "LOS"),
 ]
@@ -352,6 +353,7 @@ class TestValidateInputs(unittest.TestCase):
             ("kernelsu-next", "dev-susfs"),
             ("sukisu-nova", "builtin"),
             ("bakasu", "main"),
+            ("finasu", "master"),
         ):
             with self.subTest(manager=manager):
                 proc = _run_marble(
@@ -373,7 +375,7 @@ class TestValidateInputs(unittest.TestCase):
                 self.assertNotEqual(proc_bad_ref.returncode, 0, msg=f"Expected MANAGER_REF rejection for {manager}")
 
     def test_susfs_v240_accepted_and_v220_warns(self) -> None:
-        for manager in ("kernelsu-next", "sukisu-nova", "bakasu"):
+        for manager in ("kernelsu-next", "sukisu-nova", "bakasu", "finasu"):
             with self.subTest(manager=manager):
                 proc_240 = _run_marble(
                     "validate-inputs",
@@ -412,6 +414,7 @@ class TestMatrix(unittest.TestCase):
                     BUILD_KERNELSU_NEXT="true",
                     BUILD_SUKISU_NOVA="true",
                     BUILD_BAKASU="true",
+                    BUILD_FINASU="true",
                     ENABLE_SUSFS="true",
                     GITHUB_OUTPUT=str(gh_out),
                 ),
@@ -422,7 +425,9 @@ class TestMatrix(unittest.TestCase):
             self.assertIn("kernelsu", proc.stderr)
 
             items = json.loads(proc.stdout)["include"]
-            self.assertEqual(len(items), 30)
+            self.assertEqual(len(items), 37)
+            synk_items = [item for item in items if item["kernel_source"] == "synkaeon-6.6"]
+            self.assertEqual([item["manager"] for item in synk_items], ["none"])
             for item in items:
                 if item["manager"] in ("none", "kernelsu"):
                     self.assertEqual(item["enable_susfs"], "false", msg=item)
@@ -449,17 +454,17 @@ class TestMatrix(unittest.TestCase):
             ):
                 self.assertIn(key, outputs, msg=f"missing GITHUB_OUTPUT key: {key}")
 
-            self.assertEqual(outputs["total_jobs"], "30")
+            self.assertEqual(outputs["total_jobs"], "37")
             self.assertEqual(outputs["has_seed_melt"], "true")
             self.assertEqual(outputs["has_fanout_melt"], "true")
             self.assertEqual(outputs["has_seed_los"], "true")
             self.assertEqual(outputs["has_fanout_los"], "true")
             self.assertEqual(outputs["has_susfs"], "true")
             self.assertEqual(len(json.loads(outputs["seed_melt_matrix"])["include"]), 1)
-            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 4)
-            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 5)
-            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 20)
-            self.assertEqual(outputs["unique_managers"], "bakasu,kernelsu,kernelsu-next,sukisu-nova")
+            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 5)
+            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 6)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 25)
+            self.assertEqual(outputs["unique_managers"], "bakasu,finasu,kernelsu,kernelsu-next,sukisu-nova")
 
     def test_synthetic_in_tree_ksu_guard_and_override(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -484,16 +489,20 @@ class TestMatrix(unittest.TestCase):
                     BUILD_KERNELSU_NEXT="true",
                     BUILD_SUKISU_NOVA="true",
                     BUILD_BAKASU="true",
+                    BUILD_FINASU="true",
                     ENABLE_SUSFS="true",
                     GITHUB_OUTPUT=str(gh_out),
                 ),
             )
             self.assertEqual(proc_skip.returncode, 0, msg=proc_skip.stderr + proc_skip.stdout)
             self.assertIn("melt includes in-tree KernelSU", proc_skip.stderr)
+            self.assertIn("synkaeon-6.6 includes in-tree KernelSU", proc_skip.stderr)
             items_skip = json.loads(proc_skip.stdout)["include"]
-            self.assertEqual(len(items_skip), 26)
+            self.assertEqual(len(items_skip), 32)
             melt_skip = [item for item in items_skip if item["kernel_source"] == "melt"]
             self.assertEqual([item["manager"] for item in melt_skip], ["none"])
+            synk_skip = [item for item in items_skip if item["kernel_source"] == "synkaeon-6.6"]
+            self.assertEqual([item["manager"] for item in synk_skip], ["none"])
 
             proc_override = _run_marble(
                 "matrix",
@@ -505,6 +514,7 @@ class TestMatrix(unittest.TestCase):
                     BUILD_KERNELSU_NEXT="true",
                     BUILD_SUKISU_NOVA="true",
                     BUILD_BAKASU="true",
+                    BUILD_FINASU="true",
                     ENABLE_SUSFS="true",
                     ALLOW_IN_TREE_KSU_CONFLICTS="true",
                     GITHUB_OUTPUT=str(gh_out),
@@ -512,12 +522,15 @@ class TestMatrix(unittest.TestCase):
             )
             self.assertEqual(proc_override.returncode, 0, msg=proc_override.stderr + proc_override.stdout)
             items_override = json.loads(proc_override.stdout)["include"]
-            self.assertEqual(len(items_override), 30)
+            self.assertEqual(len(items_override), 42)
             melt_override = [item for item in items_override if item["kernel_source"] == "melt"]
-            self.assertEqual(len(melt_override), 5)
+            self.assertEqual(len(melt_override), 6)
+            synk_override = [item for item in items_override if item["kernel_source"] == "synkaeon-6.6"]
+            self.assertEqual(len(synk_override), 6)
             outputs = _parse_plain_kv(gh_out)
-            self.assertEqual(outputs["total_jobs"], "30")
-            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 4)
+            self.assertEqual(outputs["total_jobs"], "42")
+            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 5)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 30)
 
     def test_seed_and_fanout_with_none_across_two_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -761,6 +774,23 @@ class TestParseManagerLog(unittest.TestCase):
             self.assertEqual(
                 bakasu["manager_signature_hash"],
                 "d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64",
+            )
+
+            finasu = self._run_case(
+                tmp_path,
+                "finasu",
+                "-- KernelSU version: 33467\n"
+                "-- KernelSU version full: v2.2.2-28f435b1@master\n"
+                "-- KernelSU Manager signature size: 0x033b\n"
+                "-- KernelSU Manager signature hash: "
+                "c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6\n",
+            )
+            self.assertEqual(finasu["manager_build_version_code"], "33467")
+            self.assertEqual(finasu["manager_build_version_name"], "v2.2.2-28f435b1@master")
+            self.assertEqual(finasu["manager_signature_size"], "0x033b")
+            self.assertEqual(
+                finasu["manager_signature_hash"],
+                "c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6",
             )
 
     def test_strips_trailing_dirty_from_version_name(self) -> None:
@@ -1252,6 +1282,86 @@ class TestMatrixSummary(unittest.TestCase):
 
 
 class TestCommonHelpers(unittest.TestCase):
+    def test_format_kernel_base_and_synkaeon_summaries(self) -> None:
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from marble_lib.common import format_kernel_base
+
+        self.assertEqual(format_kernel_base({"kernel_base": "android15-6.6"}), "android15-6.6")
+        self.assertEqual(format_kernel_base({"kernel_source": "synkaeon-6.6"}), "android15-6.6")
+        self.assertEqual(format_kernel_base({"kernel_version": "6.6.166"}), "android15-6.6")
+        self.assertEqual(format_kernel_base({"kernel_source": "melt", "kernel_version": "5.10.266"}), "android12-5.10")
+        self.assertEqual(format_kernel_base({}), "android12-5.10")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "kernel"
+            release_dir = case_dir / "release"
+            release_dir.mkdir(parents=True)
+            (release_dir / "zip-name.env").write_text(
+                "zip_name=AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r11.zip\nzip_sha256=deadbeef\n",
+                encoding="utf-8",
+            )
+            (release_dir / "build-info.txt").write_text(
+                "\n".join([
+                    "kernel_source=synkaeon-6.6",
+                    "kernel_source_display=Synkaeon (6.6)",
+                    "kernel_source_author=Synkaeon",
+                    "kernel_base=android15-6.6",
+                    "source_repo=Synkaeon-Devices/kernel_xiaomi_sm8450",
+                    "source_ref=cnb-6.6",
+                    "source_commit=964348b15c07c1619c63179d498f146d6d443429",
+                    "manager=none",
+                    "enable_susfs=false",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            proc_bs = _run_marble(
+                "build-summary",
+                env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release", GITHUB_RUN_NUMBER="11"),
+            )
+            self.assertEqual(proc_bs.returncode, 0, msg=proc_bs.stderr + proc_bs.stdout)
+            self.assertIn("`android15-6.6`", (release_dir / "summary.md").read_text(encoding="utf-8"))
+
+            artifacts_dir = Path(tmp) / "artifacts"
+            adir = artifacts_dir / "marble-flash-synkaeon-6.6-none-image-only-r11"
+            _make_summary_artifact(
+                adir,
+                kernel_source="synkaeon-6.6",
+                kernel_source_display="Synkaeon (6.6)",
+                kernel_source_author="Synkaeon",
+                rom_support="Synkaeon / Evolution X (6.6) and compatible custom ROMs only",
+                package_family="LOS",
+                source_repo="Synkaeon-Devices/kernel_xiaomi_sm8450",
+                source_ref="cnb-6.6",
+                source_commit="964348b15c07c1619c63179d498f146d6d443429",
+                toolchain="llvm-22.1.8",
+                compiler_version="LLVM 22.1.8",
+                compiler_commit="",
+                defconfig_mode="gki_fragments",
+                defconfig="",
+                base_defconfig="gki_defconfig",
+                manager="none",
+                manager_repo="",
+                manager_ref="",
+                manager_commit="",
+                build_code="",
+                build_name="",
+                zip_name="AK3_marble_LOS_synkaeon-6.6_kver-6.6.166_noroot_r11.zip",
+                enable_susfs="false",
+                susfs_commit="",
+            )
+            summary_path = Path(tmp) / "matrix-synk.md"
+            proc_ms = _run_marble(
+                "matrix-summary",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(artifacts_dir),
+                    MATRIX_SUMMARY=str(summary_path),
+                    BUILD_SCOPE="image-only",
+                    GITHUB_RUN_NUMBER="11",
+                ),
+            )
+            self.assertEqual(proc_ms.returncode, 0, msg=proc_ms.stderr + proc_ms.stdout)
+            self.assertIn("`android15-6.6`", summary_path.read_text(encoding="utf-8"))
+
     def test_is_valid_git_ref(self) -> None:
         sys.path.insert(0, str(REPO_ROOT / "scripts"))
         from marble_lib.common import is_valid_git_ref

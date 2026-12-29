@@ -107,6 +107,10 @@ run_case bakasu \
   $'-- BakaSU version code: 35354\n-- BakaSU version name: v1.0.0-177b0144@main\n-- Supported Managers: KernelSU Official, KOWSU, BakaSU \n-- Custom KernelSU Manager signature size: 0x377\n-- Custom KernelSU Manager signature hash: d3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64' \
   '35354' 'v1.0.0-177b0144@main' '' '0x377' 'd3469712b6214462764a1d8d3e5cbe1d6819a0b629791b9f4101867821f1df64' 'KernelSU Official,KOWSU,BakaSU'
 
+run_case finasu \
+  $'-- KernelSU version: 33467\n-- KernelSU version full: v2.2.2-28f435b1@master\n-- KernelSU Manager signature size: 0x033b\n-- KernelSU Manager signature hash: c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6' \
+  '33467' 'v2.2.2-28f435b1@master' '' '0x033b' 'c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6' ''
+
 # MANAGER=none must exit 0 silently without warnings or writes
 none_dir="${tmp_dir}/manager_none"
 mkdir -p "${none_dir}/release"

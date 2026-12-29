@@ -839,6 +839,7 @@ jobs:
             echo "kernel_source=${KERNEL_SOURCE}"
             echo "kernel_source_display=${KERNEL_SOURCE_DISPLAY:-}"
             echo "kernel_source_author=${KERNEL_SOURCE_AUTHOR:-}"
+            echo "kernel_base=${KERNEL_BASE:-}"
             echo "rom_family=${ROM_FAMILY:-}"
             echo "rom_support=${ROM_SUPPORT:-}"
             echo "supported_rom_label=${SUPPORTED_ROM_LABEL:-}"

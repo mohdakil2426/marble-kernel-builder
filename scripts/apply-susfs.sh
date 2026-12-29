@@ -168,6 +168,7 @@ for candidate in \
   KernelSU-Next/kernel/Kconfig \
   SukiSU-Nova/kernel/Kconfig \
   BakaSU/kernel/Kconfig \
+  FinaSU/kernel/Kconfig \
   SukiSU-Ultra/kernel/Kconfig \
   SukiSU/kernel/Kconfig \
   ReSukiSU/kernel/Kconfig \

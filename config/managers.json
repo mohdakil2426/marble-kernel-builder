@@ -58,5 +58,17 @@
     "setup_path": "kernel/setup.sh",
     "status": "official",
     "notes": "Renamed from ReSukiSU. Official main branch includes manager-side SUSFS support, uses KSU_VERSION = 30000 + commits + 700 in kernel/Kbuild, and requires SUSFS v2.4.0/latest (for KSU_SUSFS_PRIORITY_UID_FILTER)."
+  },
+  "finasu": {
+    "display": "FinaSU",
+    "zip_token": "finasu",
+    "app_url": "https://github.com/LyraVoid/FinaSU/releases",
+    "supports_susfs": true,
+    "repo": "LyraVoid/FinaSU",
+    "default_ref": "master",
+    "susfs_ref": "master",
+    "setup_path": "kernel/setup.sh",
+    "status": "official",
+    "notes": "KernelSU-based root manager with built-in FolkZygisk, Sui, and SUSFS support (APK me.yuki.fina). master (v2.2.2) includes KSU_SUSFS under a Tracepoint/SUSFS Inline choice block, uses KSU_VERSION = 30000 + commits in kernel/Kbuild, and requires SUSFS v2.4.0/latest (for KSU_SUSFS_PRIORITY_UID_FILTER). kernel/Kbuild defaults KSU_EXPECTED_SIZE/HASH to upstream KernelSU's placeholder signature; FinaSU requires KSU_EXPECTED_SIZE/HASH overrides or KSU_DYNAMIC_MANAGER=y opt-in to trust me.yuki.fina."
   }
 }

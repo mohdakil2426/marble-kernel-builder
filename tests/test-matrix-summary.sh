@@ -80,6 +80,10 @@ make_artifact "${tmp_dir}/marble-bakasu-susfs-image-only-r5" \
   bakasu Baka-SU/BakaSU main 177b01443840436b982276ec35bf2876cfec2713 '' 35354 'v1.0.0-177b0144@main' \
   AK3_marble_MELT_melt_bakasu-v1.0.0-177b0144-code35354_susfs-v2.2.0_r5.zip bakasu
 
+make_artifact "${tmp_dir}/marble-finasu-susfs-image-only-r5" \
+  finasu LyraVoid/FinaSU master 28f435b1557d367438de92de08548660332f9ad0 '' 33467 'v2.2.2-28f435b1@master' \
+  AK3_marble_MELT_melt_finasu-v2.2.2-28f435b1-code33467_susfs-v2.4.0_r5.zip finasu
+
 mkdir -p "${tmp_dir}/unrelated-artifact-r5"
 printf '%s\n' 'artifact without flash metadata' > "${tmp_dir}/unrelated-artifact-r5/build.log"
 
@@ -105,26 +109,30 @@ required_patterns=(
   '`ghcr-oras`'
   '`exact`'
   'GitHub Release notes'
-  '<summary><b>ccache -s details \(3 builds\)</b></summary>'
+  '<summary><b>ccache -s details \(4 builds\)</b></summary>'
   'ccache -s'
   'github.com/mohdakil2426/android_kernel_xiaomi_marble'
   '^## .*Managers$'
   '\| \*\*KernelSU-Next\*\* \| `v3\.2\.0` \| `33201` \|'
   '\| \*\*SukiSU-Nova\*\* \| `v3\.0\.0-4bec532d@builtin` \| `30201` \|'
   '\| \*\*BakaSU\*\* \| `v1\.0\.0-177b0144@main` \| `35354` \|'
+  '\| \*\*FinaSU\*\* \| `v2\.2\.2-28f435b1@master` \| `33467` \|'
   '<summary><b>KernelSU-Next</b> — v3\.2\.0 · code 33201 · ✅ Passed</summary>'
   '<summary><b>SukiSU-Nova</b> — v3\.0\.0-4bec532d@builtin · code 30201 · ✅ Passed</summary>'
   '<summary><b>BakaSU</b> — v1\.0\.0-177b0144@main · code 35354 · ✅ Passed</summary>'
+  '<summary><b>FinaSU</b> — v2\.2\.2-28f435b1@master · code 33467 · ✅ Passed</summary>'
   '^## .*SUSFS$'
   '^## .*Artifacts & checksums$'
   '^## .*Installation$'
   'AK3_marble_MELT_melt_ksunext-v3\.2\.0-code33201_susfs-v2\.2\.0_r5\.zip'
   'AK3_marble_MELT_melt_sukisu-nova-v3\.0\.0-4bec532d-code30201_susfs-v2\.2\.0_r5\.zip'
   'AK3_marble_MELT_melt_bakasu-v1\.0\.0-177b0144-code35354_susfs-v2\.2\.0_r5\.zip'
+  'AK3_marble_MELT_melt_finasu-v2\.2\.2-28f435b1-code33467_susfs-v2\.4\.0_r5\.zip'
   '^## .*Credits$'
   'pershoot/KernelSU-Next'
   'SukiSU-Nova/SukiSU-Nova'
   'Baka-SU/BakaSU'
+  'LyraVoid/FinaSU'
   'osm0sis/AnyKernel3'
   'Built with GitHub Actions · for Marble'
 )
