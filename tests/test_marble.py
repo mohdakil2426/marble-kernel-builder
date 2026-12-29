@@ -620,7 +620,7 @@ class TestMatrix(unittest.TestCase):
             proc = _run_marble(
                 "matrix",
                 env=_clean_env(
-                    BUILD_SOURCE_SYNKAEON_6_6="true",
+                    BUILD_SOURCE_SYNKAEON_6_6="latest",
                     BUILD_NONE="true",
                     BUILD_KERNELSU="true",
                     BUILD_KERNELSU_NEXT="true",
@@ -641,6 +641,42 @@ class TestMatrix(unittest.TestCase):
             self.assertEqual(seed_items[0]["cache_mode"], "seed")
             self.assertEqual(len(fanout_items), 3)
             self.assertTrue(all(item["cache_mode"] == "restore-only" for item in fanout_items))
+
+    def test_synkaeon_version_selector_all_seeds_per_version(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_SYNKAEON_6_6="all",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    ALLOW_IN_TREE_KSU_CONFLICTS="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            outputs = _parse_plain_kv(gh_out)
+            seed_items = json.loads(outputs["seed_los_matrix"])["include"]
+            fanout_items = json.loads(outputs["fanout_los_matrix"])["include"]
+            self.assertEqual(len(seed_items), 3)
+            self.assertEqual(len(fanout_items), 3)
+            self.assertEqual(
+                [item["label"] for item in seed_items],
+                [
+                    "synkaeon-6.6-none",
+                    "synkaeon-6.6.164-none",
+                    "synkaeon-6.6.144-none",
+                ],
+            )
+            self.assertEqual(
+                [item["source_ref"] for item in seed_items],
+                [
+                    "",
+                    "230ce68d6266d95254edbb172a9d2dc5a7e9f964",
+                    "c0f2be6804da8b26aa4fbabc32f6c4d5c06545c9",
+                ],
+            )
 
     def test_single_source_single_manager_no_fanout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

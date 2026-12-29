@@ -284,7 +284,7 @@ flowchart LR
 | `build_source_melt` | `false` | src. Melt · melt-rebase · HyperOS |
 | `build_source_lineageos_branch` | `none` | src. LineageOS · branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
 | `build_source_evolution_x` | `false` | src. Evolution-X · cnb · LOS |
-| `build_source_synkaeon_6_6` | `false` | src. Synkaeon 6.6 · cnb-6.6 · in-tree KSU-Next |
+| `build_source_synkaeon_6_6` | `none` | src. Synkaeon 6.6 · version: `none` · `latest` (`6.6.166`) · `6.6.164` · `6.6.144` · `all` |
 | `build_source_aosp_pablo_branch` | `none` | src. aosp-pablo · branch: `none` · `16` · `17` · `both` |
 | `build_source_all` | `false` | src. ALL · 7 presets |
 | `source_ref` | *(empty)* | Override branch/tag/commit (empty = preset defaults) |

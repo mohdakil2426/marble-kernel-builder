@@ -57,25 +57,74 @@ sources = [item["kernel_source"] for item in data["include"]]
 assert sources == ["melt", "lineageos-23.2", "lineageos-24.0", "evolution-x", "aosp-pablo-16", "aosp-pablo-17"], sources
 PY
 
-# Test synkaeon-6.6 alone with none -> 1 job
-synk_matrix="$(
-  BUILD_SOURCE_SYNKAEON_6_6=true \
+# Test synkaeon-6.6 version selector (latest / 6.6.164 / 6.6.144 / all) with none
+for synk_spec in \
+  "latest|synkaeon-6.6-none|" \
+  "6.6.164|synkaeon-6.6.164-none|230ce68d6266d95254edbb172a9d2dc5a7e9f964" \
+  "6.6.144|synkaeon-6.6.144-none|c0f2be6804da8b26aa4fbabc32f6c4d5c06545c9"
+do
+  IFS='|' read -r synk_ver exp_label exp_ref <<<"${synk_spec}"
+  synk_matrix="$(
+    BUILD_SOURCE_SYNKAEON_6_6="${synk_ver}" \
+    BUILD_NONE=true \
+    GITHUB_OUTPUT=/dev/null \
+    PYTHON="${PYTHON}" \
+    bash scripts/generate-build-matrix.sh
+  )"
+  "${PYTHON}" - "${synk_matrix}" "${exp_label}" "${exp_ref}" <<'PY'
+import json
+import sys
+items = json.loads(sys.argv[1])["include"]
+exp_label, exp_ref = sys.argv[2], sys.argv[3]
+assert len(items) == 1, items
+item = items[0]
+assert item["kernel_source"] == "synkaeon-6.6", item
+assert item["manager"] == "none", item
+assert item["label"] == exp_label, (item, exp_label)
+assert item["source_ref"] == exp_ref, (item, exp_ref)
+PY
+done
+
+synk_all_matrix="$(
+  BUILD_SOURCE_SYNKAEON_6_6=all \
   BUILD_NONE=true \
   GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
   bash scripts/generate-build-matrix.sh
 )"
-"${PYTHON}" - "${synk_matrix}" <<'PY'
+"${PYTHON}" - "${synk_all_matrix}" <<'PY'
 import json
 import sys
 items = json.loads(sys.argv[1])["include"]
-assert len(items) == 1 and items[0]["kernel_source"] == "synkaeon-6.6" and items[0]["manager"] == "none", items
+assert [it["label"] for it in items] == [
+    "synkaeon-6.6-none",
+    "synkaeon-6.6.164-none",
+    "synkaeon-6.6.144-none",
+], items
+assert [it["source_ref"] for it in items] == [
+    "",
+    "230ce68d6266d95254edbb172a9d2dc5a7e9f964",
+    "c0f2be6804da8b26aa4fbabc32f6c4d5c06545c9",
+], items
 PY
 
-# Test synkaeon-6.6 with external manager (no override) -> empty-matrix failure
+# Test synkaeon-6.6 rejects pinned version combined with SOURCE_REF override
 synk_err="${TMPDIR:-/tmp}/matrix-gen-synk-err.$$"
 trap 'rm -f "${synk_err}"' EXIT
-if BUILD_SOURCE_SYNKAEON_6_6=true BUILD_KERNELSU_NEXT=true GITHUB_OUTPUT=/dev/null \
+if BUILD_SOURCE_SYNKAEON_6_6=6.6.144 SOURCE_REF=cnb-6.6 BUILD_NONE=true GITHUB_OUTPUT=/dev/null \
+  PYTHON="${PYTHON}" \
+  bash scripts/generate-build-matrix.sh >/dev/null 2>"${synk_err}"; then
+  echo "FAIL: pinned synkaeon version should reject non-empty SOURCE_REF" >&2
+  exit 1
+fi
+grep -q 'Cannot combine pinned BUILD_SOURCE_SYNKAEON_6_6' "${synk_err}" || {
+  echo "FAIL: expected SOURCE_REF conflict message for synkaeon-6.6" >&2
+  cat "${synk_err}" >&2
+  exit 1
+}
+
+# Test synkaeon-6.6 with external manager (no override) -> empty-matrix failure
+if BUILD_SOURCE_SYNKAEON_6_6=latest BUILD_KERNELSU_NEXT=true GITHUB_OUTPUT=/dev/null \
   PYTHON="${PYTHON}" \
   bash scripts/generate-build-matrix.sh >/dev/null 2>"${synk_err}"; then
   echo "FAIL: synkaeon-6.6 with external manager should fail when conflicts are disallowed" >&2

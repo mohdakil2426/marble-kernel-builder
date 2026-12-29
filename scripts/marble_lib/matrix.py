@@ -316,6 +316,42 @@ def _expand_branch_selector(env_name: str, mapping: dict[str, list[str]], valid_
     return mapping[val]
 
 
+SYNKAEON_6_6_REFS: dict[str, tuple[str, str]] = {
+    # version_key -> (label_prefix, pinned_commit_sha_or_empty_for_default)
+    "latest": ("synkaeon-6.6", ""),
+    "6.6.164": ("synkaeon-6.6.164", "230ce68d6266d95254edbb172a9d2dc5a7e9f964"),
+    "6.6.144": ("synkaeon-6.6.144", "c0f2be6804da8b26aa4fbabc32f6c4d5c06545c9"),
+}
+
+
+def _expand_synkaeon_selector(requested_source_ref: str) -> list[tuple[str, str, str]]:
+    val = (os.environ.get("BUILD_SOURCE_SYNKAEON_6_6", "none") or "none").strip() or "none"
+    if val == "none":
+        return []
+    if val == "all":
+        if requested_source_ref:
+            die(
+                f"Cannot combine BUILD_SOURCE_SYNKAEON_6_6='all' with SOURCE_REF='{requested_source_ref}'. "
+                "Select 'latest' or leave source_ref empty."
+            )
+        return [
+            ("synkaeon-6.6", label, ref)
+            for label, ref in SYNKAEON_6_6_REFS.values()
+        ]
+    if val not in SYNKAEON_6_6_REFS:
+        die(
+            f"Invalid BUILD_SOURCE_SYNKAEON_6_6='{val}' "
+            "(expected none, latest, 6.6.164, 6.6.144, or all)."
+        )
+    label, pinned_ref = SYNKAEON_6_6_REFS[val]
+    if pinned_ref and requested_source_ref:
+        die(
+            f"Cannot combine pinned BUILD_SOURCE_SYNKAEON_6_6='{val}' with SOURCE_REF='{requested_source_ref}'. "
+            "Select 'latest' or leave source_ref empty."
+        )
+    return [("synkaeon-6.6", label, pinned_ref or requested_source_ref)]
+
+
 def cmd_matrix(args: argparse.Namespace) -> int:
     if not DEFAULT_MANAGERS_JSON.is_file():
         die(f"{DEFAULT_MANAGERS_JSON} is missing")
@@ -326,43 +362,41 @@ def cmd_matrix(args: argparse.Namespace) -> int:
     kernel_sources = load_json(DEFAULT_SOURCES_JSON)
 
     build_all_sources = os.environ.get("BUILD_SOURCE_ALL", "false") == "true"
+    requested_source_ref = (os.environ.get("SOURCE_REF") or "").strip()
 
+    selected_source_specs: list[tuple[str, str, str]] = []
     if build_all_sources:
-        selected_sources = list(kernel_sources.keys())
+        selected_source_specs = [(src, src, requested_source_ref) for src in kernel_sources.keys()]
     else:
-        selected_sources = []
         if os.environ.get("BUILD_SOURCE_MELT", "false") == "true":
-            selected_sources.append("melt")
-        selected_sources.extend(
-            _expand_branch_selector(
-                "BUILD_SOURCE_LINEAGEOS_BRANCH",
-                {
-                    "lineage-23.2": ["lineageos-23.2"],
-                    "lineage-24.0": ["lineageos-24.0"],
-                    "both": ["lineageos-23.2", "lineageos-24.0"],
-                },
-                "none, lineage-23.2, lineage-24.0, or both",
-            )
-        )
+            selected_source_specs.append(("melt", "melt", requested_source_ref))
+        for src in _expand_branch_selector(
+            "BUILD_SOURCE_LINEAGEOS_BRANCH",
+            {
+                "lineage-23.2": ["lineageos-23.2"],
+                "lineage-24.0": ["lineageos-24.0"],
+                "both": ["lineageos-23.2", "lineageos-24.0"],
+            },
+            "none, lineage-23.2, lineage-24.0, or both",
+        ):
+            selected_source_specs.append((src, src, requested_source_ref))
         if os.environ.get("BUILD_SOURCE_EVOLUTION_X", "false") == "true":
-            selected_sources.append("evolution-x")
-        if os.environ.get("BUILD_SOURCE_SYNKAEON_6_6", "false") == "true":
-            selected_sources.append("synkaeon-6.6")
-        selected_sources.extend(
-            _expand_branch_selector(
-                "BUILD_SOURCE_AOSP_PABLO_BRANCH",
-                {
-                    "16": ["aosp-pablo-16"],
-                    "17": ["aosp-pablo-17"],
-                    "both": ["aosp-pablo-16", "aosp-pablo-17"],
-                },
-                "none, 16, 17, or both",
-            )
-        )
+            selected_source_specs.append(("evolution-x", "evolution-x", requested_source_ref))
+        selected_source_specs.extend(_expand_synkaeon_selector(requested_source_ref))
+        for src in _expand_branch_selector(
+            "BUILD_SOURCE_AOSP_PABLO_BRANCH",
+            {
+                "16": ["aosp-pablo-16"],
+                "17": ["aosp-pablo-17"],
+                "both": ["aosp-pablo-16", "aosp-pablo-17"],
+            },
+            "none, 16, 17, or both",
+        ):
+            selected_source_specs.append((src, src, requested_source_ref))
 
-    if not selected_sources:
+    if not selected_source_specs:
         die(
-            "No kernel sources selected. Tick at least one src. checkbox or select a lineageos/aosp-pablo branch."
+            "No kernel sources selected. Tick at least one src. checkbox or select a lineageos/synkaeon/aosp-pablo option."
         )
 
     selected_managers: list[str] = []
@@ -391,9 +425,9 @@ def cmd_matrix(args: argparse.Namespace) -> int:
         repo_owner = raw_repo.split("/", 1)[0].strip().lower()
 
     include: list[dict[str, str]] = []
-    grouped: dict[str, list[dict[str, str]]] = {}
+    grouped: dict[tuple[str, str], list[dict[str, str]]] = {}
 
-    for source in selected_sources:
+    for source, label_prefix, source_ref in selected_source_specs:
         if source not in kernel_sources:
             die(f"Unknown kernel_source preset: {source}")
         source_has_in_tree_ksu = bool(kernel_sources[source].get("in_tree_ksu"))
@@ -429,15 +463,16 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             )
             item = {
                 "kernel_source": source,
+                "source_ref": source_ref,
                 "manager": manager,
                 "enable_susfs": "true" if manager_susfs else "false",
                 "susfs_kernel_branch": source_susfs_branch,
-                "label": f"{source}-{mgr_label}",
+                "label": f"{label_prefix}-{mgr_label}",
                 "cache_mode": "restore-only",
                 "env_container_image": env_container_image,
             }
             include.append(item)
-            grouped.setdefault(source, []).append(item)
+            grouped.setdefault((source, source_ref), []).append(item)
 
     if not include:
         die("No compatible (source, manager) pairs remain after skipping in-tree KernelSU conflicts.")

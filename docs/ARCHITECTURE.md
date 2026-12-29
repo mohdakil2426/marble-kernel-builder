@@ -296,8 +296,9 @@ Parallel matrix builds of different managers share the group key only when those
 
 | Input | Type | Default | Notes |
 |-------|------|---------|-------|
-| `build_source_melt` · `build_source_evolution_x` · `build_source_synkaeon_6_6` | boolean | all false | Select one or more kernel source presets |
+| `build_source_melt` · `build_source_evolution_x` | boolean | all false | Select one or more kernel source presets |
 | `build_source_lineageos_branch` | choice | `none` | LineageOS branch: `none` · `lineage-23.2` · `lineage-24.0` · `both` |
+| `build_source_synkaeon_6_6` | choice | `none` | Synkaeon 6.6 version: `none` · `latest` (`6.6.166`) · `6.6.164` · `6.6.144` · `all` |
 | `build_source_aosp_pablo_branch` | choice | `none` | aosp-pablo branch: `none` · `16` · `17` · `both` |
 | `build_source_all` | boolean | false | Build all 7 source presets at once |
 | `source_ref` | string | empty | Override preset branch/tag/commit |

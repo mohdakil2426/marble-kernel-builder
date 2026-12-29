@@ -21,9 +21,15 @@ on:
         type: boolean
         default: false
       build_source_synkaeon_6_6:
-        description: "src. Synkaeon 6.6 · cnb-6.6 · in-tree KSU-Next"
-        type: boolean
-        default: false
+        description: "src. Synkaeon 6.6 · version (none = skip)"
+        type: choice
+        default: none
+        options:
+          - none
+          - latest
+          - "6.6.164"
+          - "6.6.144"
+          - all
       build_source_aosp_pablo_branch:
         description: "src. aosp-pablo · branch (none = skip)"
         type: choice
@@ -215,6 +221,7 @@ jobs:
           BUILD_SOURCE_EVOLUTION_X: ${{ inputs.build_source_evolution_x }}
           BUILD_SOURCE_SYNKAEON_6_6: ${{ inputs.build_source_synkaeon_6_6 }}
           BUILD_SOURCE_AOSP_PABLO_BRANCH: ${{ inputs.build_source_aosp_pablo_branch }}
+          SOURCE_REF: ${{ inputs.source_ref }}
           BUILD_NONE: ${{ inputs.build_none }}
           BUILD_KERNELSU: ${{ inputs.build_kernelsu }}
           BUILD_KERNELSU_NEXT: ${{ inputs.build_kernelsu_next }}
@@ -338,7 +345,7 @@ jobs:
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
-      source_ref: ${{ inputs.source_ref }}
+      source_ref: ${{ matrix.source_ref }}
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
@@ -376,7 +383,7 @@ jobs:
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
-      source_ref: ${{ inputs.source_ref }}
+      source_ref: ${{ matrix.source_ref }}
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
@@ -414,7 +421,7 @@ jobs:
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
-      source_ref: ${{ inputs.source_ref }}
+      source_ref: ${{ matrix.source_ref }}
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
@@ -453,7 +460,7 @@ jobs:
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
-      source_ref: ${{ inputs.source_ref }}
+      source_ref: ${{ matrix.source_ref }}
       manager: ${{ matrix.manager }}
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}

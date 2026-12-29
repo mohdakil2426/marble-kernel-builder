@@ -308,6 +308,17 @@ grep -Fq 'build_source_aosp_pablo_branch:' "${matrix}" || {
   echo "FAIL: matrix workflow missing aosp-pablo branch selector" >&2
   exit 1
 }
+synk_input_block="$(awk '/^      build_source_synkaeon_6_6:/{f=1; next} f && /^      [a-z]/{exit} f' "${matrix}")"
+grep -Fq 'type: choice' <<<"${synk_input_block}" || {
+  echo "FAIL: build_source_synkaeon_6_6 must be a choice dropdown" >&2
+  exit 1
+}
+for synk_opt in 'none' 'latest' '"6.6.164"' '"6.6.144"' 'all'; do
+  grep -Fq -- "- ${synk_opt}" <<<"${synk_input_block}" || {
+    echo "FAIL: synkaeon version selector missing option: ${synk_opt}" >&2
+    exit 1
+  }
+done
 for branch_opt in 'none' '"16"' '"17"' 'both'; do
   grep -Fq -- "- ${branch_opt}" "${matrix}" || {
     echo "FAIL: aosp-pablo branch selector missing option: ${branch_opt}" >&2
@@ -408,6 +419,14 @@ grep -Fq 'apply-kernel-source-patches.sh' "${core}" || {
 
 grep -Fq 'BUILD_SOURCE_SYNKAEON_6_6: ${{ inputs.build_source_synkaeon_6_6 }}' "${matrix}" || {
   echo "FAIL: matrix workflow does not wire build_source_synkaeon_6_6 to the generator" >&2
+  exit 1
+}
+grep -Fq 'SOURCE_REF: ${{ inputs.source_ref }}' "${matrix}" || {
+  echo "FAIL: matrix workflow does not wire source_ref to the generator" >&2
+  exit 1
+}
+grep -Fq 'source_ref: ${{ matrix.source_ref }}' "${matrix}" || {
+  echo "FAIL: matrix workflow does not pass matrix.source_ref to build-core" >&2
   exit 1
 }
 grep -Fq 'BUILD_SOURCE_LINEAGEOS_BRANCH: ${{ inputs.build_source_lineageos_branch }}' "${matrix}" || {
