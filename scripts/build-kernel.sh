@@ -13,7 +13,7 @@ TOOLCHAIN="${TOOLCHAIN:-android-r416183b}"
 
 # Use full runner vCPUs by default (15 GiB RAM runners). Optional JOBS_CAP env
 # lets callers explicitly cap parallelism when desired.
-if [[ -n "${JOBS_CAP:-}" && "${JOBS_CAP}" =~ ^[0-9]+$ ]] && (( JOBS > JOBS_CAP )); then
+if [[ -n "${JOBS_CAP:-}" && "${JOBS_CAP}" =~ ^[0-9]+$ ]] && (( JOBS_CAP > 0 && JOBS > JOBS_CAP )); then
   echo "Capping JOBS from ${JOBS} to ${JOBS_CAP} (JOBS_CAP)"
   JOBS="${JOBS_CAP}"
 fi
@@ -46,15 +46,23 @@ fi
 
 if [[ "${USE_CCACHE}" == "true" ]] && command -v ccache >/dev/null 2>&1; then
   export CC="ccache clang"
-  # LLVM 22 + LOS trees are heavier; allow a larger object cache when that toolchain is selected.
+  # Raise uncompressed ccache ceilings to accommodate full LLVM 22 / Android Clang trees;
+  # run cleanup immediately so oversized restored caches stay bounded.
   if [[ "${TOOLCHAIN}" == "llvm-22.1.8" ]]; then
     ccache -M 6G
   else
     ccache -M 4G
   fi
-  ccache -o compression=true
-  # compression_level is supported on modern ccache; ignore if unavailable.
-  ccache -o compression_level=1 2>/dev/null || true
+  CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"
+  if [[ "${CCACHE_COMPRESS}" == "true" ]]; then
+    ccache -o compression=true
+    # compression_level is supported on modern ccache; ignore if unavailable.
+    ccache -o compression_level=1 2>/dev/null || true
+  else
+    # Avoid double zstd compression when actions/cache or tar --zstd archives the dir.
+    ccache -o compression=false
+  fi
+  ccache -c || true
   ccache -z || true
 else
   export CC="clang"
@@ -178,21 +186,39 @@ make_args=(-j"${JOBS}" O="${OUT_DIR}" ARCH="${ARCH}" LLVM=1 LLVM_IAS=1 CC="${CC}
 if [[ "${LTO}" == "thin" ]]; then
   # Cap ThinLTO parallel codegen to avoid OOM spikes during link.
   THINLTO_JOBS="${THINLTO_JOBS:-2}"
+  if [[ ! "${THINLTO_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
+    echo "::warning::Invalid THINLTO_JOBS='${THINLTO_JOBS}'; defaulting to 2." >&2
+    THINLTO_JOBS=2
+  fi
   # WildKernels-style durable ThinLTO cache (restored/saved by the workflow when present).
   THINLTO_CACHE_DIR="${THINLTO_CACHE_DIR:-${HOME}/.cache/thinlto}"
   mkdir -p "${THINLTO_CACHE_DIR}"
-  wrapper="$(pwd)/${RELEASE_DIR}/ld-thinlto-wrapper"
+  if [[ "${RELEASE_DIR}" = /* ]]; then
+    release_dir_abs="${RELEASE_DIR}"
+  else
+    release_dir_abs="$(pwd)/${RELEASE_DIR}"
+  fi
+  wrapper="${release_dir_abs}/ld-thinlto-wrapper"
+  if [[ "${wrapper}" =~ [[:space:]] ]]; then
+    echo "::error::ThinLTO LD wrapper path contains whitespace (unsupported by GNU Make LD=): ${wrapper}" >&2
+    exit 1
+  fi
+  ld_lld_bin="ld.lld"
+  if [[ -n "${ANDROID_CLANG_BIN:-}" && -x "${ANDROID_CLANG_BIN}/ld.lld" ]]; then
+    ld_lld_bin="${ANDROID_CLANG_BIN}/ld.lld"
+  fi
   {
-    printf '#!/bin/bash\n'
-    printf 'exec ld.lld "$@" --thinlto-jobs=%s --thinlto-cache-dir=%q\n' \
-      "${THINLTO_JOBS}" "${THINLTO_CACHE_DIR}"
+    printf '#!/usr/bin/env bash\n'
+    # Do not skip -r: Linux 5.10 ThinLTO links vmlinux.o with ld.lld -r.
+    printf 'exec %q "$@" --thinlto-jobs=%s --thinlto-cache-dir=%q --thinlto-cache-policy=cache_size_bytes=2g:cache_size_files=100000\n' \
+      "${ld_lld_bin}" "${THINLTO_JOBS}" "${THINLTO_CACHE_DIR}"
   } > "${wrapper}"
   chmod +x "${wrapper}"
   # Pass LD on the make command line so Linux 5.10 Makefile does not override it under LLVM=1.
   # Do not set HOSTLD so host tools never receive --thinlto-* flags.
   make_args+=(LD="${wrapper}")
   export THINLTO_CACHE_DIR
-  echo "ThinLTO jobs=${THINLTO_JOBS} cache=${THINLTO_CACHE_DIR} via ${wrapper}" | tee -a "${RELEASE_DIR}/build.log"
+  echo "ThinLTO jobs=${THINLTO_JOBS} ld=${ld_lld_bin} cache=${THINLTO_CACHE_DIR} via ${wrapper}" | tee -a "${RELEASE_DIR}/build.log"
 fi
 
 make_cmd=(make "${make_args[@]}" "${targets[@]}")

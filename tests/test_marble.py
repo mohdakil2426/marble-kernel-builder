@@ -44,6 +44,7 @@ _STRIP_ENV_KEYS = {
     "PACKAGE_FAMILY",
     "RELEASE_DIR",
     "RESOLVED_REFS_FILE",
+    "ALLOW_IN_TREE_KSU_CONFLICTS",
 }
 
 
@@ -174,7 +175,7 @@ def _make_summary_artifact(
     digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
     (artifact_dir / f"{zip_name}.sha256").write_text(f"{digest}  {zip_name}\n", encoding="utf-8")
     (artifact_dir / "zip-name.env").write_text(f"zip_name={zip_name}\nzip_sha256={digest}\n", encoding="utf-8")
-    (artifact_dir / "ccache-stats.txt").write_text("Cacheable calls: 100 / 100 (100.0%)\n", encoding="utf-8")
+    (artifact_dir / "ccache-stats.txt").write_text("  Hits:             100 / 100 (100.00%)\n", encoding="utf-8")
     info_lines = [
         f"kernel_source={kernel_source}",
         f"kernel_source_display={kernel_source_display}",
@@ -421,14 +422,72 @@ class TestMatrix(unittest.TestCase):
             self.assertIn("::warning::", proc.stderr)
             self.assertIn("none", proc.stderr)
             self.assertIn("kernelsu", proc.stderr)
+            self.assertIn("pa-gr-vauxite", proc.stderr)
 
             items = json.loads(proc.stdout)["include"]
-            self.assertEqual(len(items), 40)
+            self.assertEqual(len(items), 36)
+            vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
+            self.assertEqual([item["manager"] for item in vauxite], ["none"])
             for item in items:
                 if item["manager"] in ("none", "kernelsu"):
                     self.assertEqual(item["enable_susfs"], "false", msg=item)
                 else:
                     self.assertEqual(item["enable_susfs"], "true", msg=item)
+
+            outputs = _parse_plain_kv(gh_out)
+            for key in (
+                "matrix",
+                "seed_matrix",
+                "fanout_matrix",
+                "has_fanout",
+                "seed_melt_matrix",
+                "has_seed_melt",
+                "fanout_melt_matrix",
+                "has_fanout_melt",
+                "seed_los_matrix",
+                "has_seed_los",
+                "fanout_los_matrix",
+                "has_fanout_los",
+                "has_susfs",
+                "unique_managers",
+            ):
+                self.assertIn(key, outputs, msg=f"missing GITHUB_OUTPUT key: {key}")
+
+            self.assertEqual(outputs["has_seed_melt"], "true")
+            self.assertEqual(outputs["has_fanout_melt"], "true")
+            self.assertEqual(outputs["has_seed_los"], "true")
+            self.assertEqual(outputs["has_fanout_los"], "true")
+            self.assertEqual(outputs["has_susfs"], "true")
+            self.assertEqual(len(json.loads(outputs["seed_melt_matrix"])["include"]), 1)
+            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 4)
+            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 7)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 24)
+            self.assertEqual(outputs["unique_managers"], "bakasu,kernelsu,kernelsu-next,sukisu-nova")
+
+    def test_allow_in_tree_ksu_conflicts_override_keeps_40(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "github_output"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_ALL="true",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    BUILD_SUKISU_NOVA="true",
+                    BUILD_BAKASU="true",
+                    ENABLE_SUSFS="true",
+                    ALLOW_IN_TREE_KSU_CONFLICTS="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            items = json.loads(proc.stdout)["include"]
+            self.assertEqual(len(items), 40)
+            vauxite = [item for item in items if item["kernel_source"] == "pa-gr-vauxite"]
+            self.assertEqual(len(vauxite), 5)
+            outputs = _parse_plain_kv(gh_out)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 28)
 
     def test_seed_and_fanout_with_none_across_two_sources(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -446,6 +505,16 @@ class TestMatrix(unittest.TestCase):
 
             outputs = _parse_plain_kv(gh_out)
             self.assertEqual(outputs["has_fanout"], "true")
+            self.assertEqual(outputs["has_seed_melt"], "true")
+            self.assertEqual(outputs["has_fanout_melt"], "true")
+            self.assertEqual(outputs["has_seed_los"], "true")
+            self.assertEqual(outputs["has_fanout_los"], "true")
+            self.assertEqual(outputs["has_susfs"], "false")
+            self.assertEqual(len(json.loads(outputs["seed_melt_matrix"])["include"]), 1)
+            self.assertEqual(len(json.loads(outputs["fanout_melt_matrix"])["include"]), 2)
+            self.assertEqual(len(json.loads(outputs["seed_los_matrix"])["include"]), 1)
+            self.assertEqual(len(json.loads(outputs["fanout_los_matrix"])["include"]), 2)
+            self.assertEqual(outputs["unique_managers"], "bakasu,kernelsu-next")
             seed_items = json.loads(outputs["seed_matrix"])["include"]
             fanout_items = json.loads(outputs["fanout_matrix"])["include"]
 
@@ -852,6 +921,8 @@ class TestWriteBuildInfo(unittest.TestCase):
                     "build_scope=image-only",
                     "ccache_key=marble-builder-ccache-v5-test",
                     "ccache_hit=true",
+                    "cache_backend=ghcr-oras",
+                    "cache_restore_tier=exact",
                     "thinlto_cache_key=marble-builder-thinlto-v2-test",
                     "thinlto_cache_hit=false",
                     "thinlto_cache_files=128",
@@ -890,7 +961,8 @@ class TestWriteBuildInfo(unittest.TestCase):
             )
             (release_dir / "zip-name.env").write_text(
                 "zip_name=AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-code35354_susfs-v2.2.0_r77.zip\n"
-                "zip_sha256=abc123\n",
+                "zip_sha256=abc123\n"
+                "zip_size_bytes=18432000\n",
                 encoding="utf-8",
             )
 
@@ -909,6 +981,8 @@ class TestWriteBuildInfo(unittest.TestCase):
             self.assertEqual(data["compiler"]["android_clang_commit"], "")
             self.assertEqual(data["cache"]["ccache_key"], "marble-builder-ccache-v5-test")
             self.assertEqual(data["cache"]["ccache_hit"], "true")
+            self.assertEqual(data["cache"]["backend"], "ghcr-oras")
+            self.assertEqual(data["cache"]["restore_tier"], "exact")
             self.assertEqual(data["cache"]["thinlto_cache_key"], "marble-builder-thinlto-v2-test")
             self.assertEqual(data["cache"]["thinlto_cache_hit"], "false")
             self.assertEqual(data["build"]["lto"], "thin")
@@ -928,6 +1002,7 @@ class TestWriteBuildInfo(unittest.TestCase):
             self.assertIs(data["susfs"]["enabled"], True)
             self.assertEqual(data["susfs"]["reported_version"], "v2.2.0")
             self.assertEqual(data["artifact"]["zip_sha256"], "abc123")
+            self.assertEqual(str(data["artifact"]["zip_size_bytes"]), "18432000")
 
             # Extended Phase 3 keys
             self.assertEqual(data["source"]["preset"], "lineageos-23.2")
@@ -1040,8 +1115,309 @@ class TestMatrixSummary(unittest.TestCase):
                 "llvm-22.1.8",
                 "AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip",
                 "AK3_marble_LOS_lineageos-23.2_bakasu-v1.0.0-177b0144-code35354_susfs-v2.2.0_r9.zip",
+                "100 / 100 (100.00%)",
             ):
                 self.assertIn(expected, text, msg=f"Missing {expected!r} in multi-source matrix-summary.md")
+
+
+class TestCommonHelpers(unittest.TestCase):
+    def test_is_valid_git_ref(self) -> None:
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from marble_lib.common import is_valid_git_ref
+
+        for good in ("main", "lineage-23.2", "v1.2.3", "feat/x_y-1", "a" * 40):
+            with self.subTest(good=good):
+                self.assertTrue(is_valid_git_ref(good))
+        for bad in ("", "-bad", "--opt", "a..b", "a//b", "a@{b}", "/lead", "trail/", "foo.lock", "bad ref", "a\nb"):
+            with self.subTest(bad=bad):
+                self.assertFalse(is_valid_git_ref(bad))
+
+    def test_read_artifact_info_round_trip(self) -> None:
+        sys.path.insert(0, str(REPO_ROOT / "scripts"))
+        from marble_lib.common import read_artifact_info
+
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "kernel"
+            release_dir = case_dir / "release"
+            release_dir.mkdir(parents=True)
+            (release_dir / "build-info.txt").write_text(
+                "\n".join([
+                    "source_repo=mohdakil2426/android_kernel_xiaomi_marble",
+                    "cache_backend=gha",
+                    "cache_restore_tier=miss",
+                    "zip_size_bytes=123",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            (release_dir / "zip-name.env").write_text(
+                "zip_name=test.zip\nzip_sha256=abc\nzip_size_bytes=18432000\n",
+                encoding="utf-8",
+            )
+            proc = _run_marble("write-build-info", env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release"))
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+
+            # Mutate build-info.json to prove JSON overlays txt.
+            json_path = release_dir / "build-info.json"
+            payload = json.loads(json_path.read_text(encoding="utf-8"))
+            payload["cache"]["backend"] = "ghcr-oras"
+            payload["cache"]["restore_tier"] = "exact"
+            json_path.write_text(json.dumps(payload), encoding="utf-8")
+
+            info = read_artifact_info(release_dir)
+            self.assertEqual(info["cache_backend"], "ghcr-oras")
+            self.assertEqual(info["cache_restore_tier"], "exact")
+            self.assertEqual(info["zip_size_bytes"], "18432000")
+
+
+class TestExtraGuardsAndSummaries(unittest.TestCase):
+    def test_resolve_source_invalid_ref_does_not_write_github_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_env = Path(tmp) / "gh_env"
+            gh_out = Path(tmp) / "gh_out"
+            env_file = Path(tmp) / "kernel-source.env"
+            gh_env.write_text("", encoding="utf-8")
+            gh_out.write_text("", encoding="utf-8")
+            for bad_ref in ("-bad", "a..b", "bad ref"):
+                with self.subTest(bad_ref=bad_ref):
+                    proc = _run_marble(
+                        "resolve-source",
+                        env=_clean_env(
+                            KERNEL_SOURCE="melt",
+                            SOURCE_REF=bad_ref,
+                            KERNEL_SOURCE_ENV_FILE=str(env_file),
+                            GITHUB_ENV=str(gh_env),
+                            GITHUB_OUTPUT=str(gh_out),
+                        ),
+                    )
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertEqual(gh_env.read_text(encoding="utf-8"), "")
+                    self.assertEqual(gh_out.read_text(encoding="utf-8"), "")
+
+    def test_resolve_toolchain_reuses_matching_env_without_duplicate_github_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / "kernel-source.env"
+            gh_out = Path(tmp) / "gh_out"
+            gh_out.write_text("", encoding="utf-8")
+            env_file.write_text(
+                "KERNEL_SOURCE=lineageos-23.2\n"
+                "SOURCE_REF=lineage-23.2\n"
+                "RECOMMENDED_TOOLCHAIN=llvm-22.1.8\n",
+                encoding="utf-8",
+            )
+            proc = _run_marble(
+                "resolve-toolchain",
+                env=_clean_env(
+                    KERNEL_SOURCE="lineageos-23.2",
+                    SOURCE_REF="lineage-23.2",
+                    TOOLCHAIN="auto",
+                    KERNEL_SOURCE_ENV_FILE=str(env_file),
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertIn("TOOLCHAIN=llvm-22.1.8", proc.stdout.splitlines())
+            self.assertEqual(gh_out.read_text(encoding="utf-8"), "")
+
+    def test_validate_inputs_in_tree_ksu_guard_and_override(self) -> None:
+        base = {
+            "KERNEL_SOURCE": "pa-gr-vauxite",
+            "SOURCE_REPO": "pa-gr/android_kernel_xiaomi_sm8450",
+            "SOURCE_REF": "vauxite",
+            "ENABLE_SUSFS": "false",
+            "BUILD_SCOPE": "image-only",
+            "LTO": "thin",
+        }
+        proc_fail = _run_marble("validate-inputs", env=_clean_env(**base, MANAGER="kernelsu-next"))
+        self.assertNotEqual(proc_fail.returncode, 0)
+        self.assertIn("in-tree KernelSU", proc_fail.stderr)
+
+        proc_override = _run_marble(
+            "validate-inputs",
+            env=_clean_env(**base, MANAGER="kernelsu-next", ALLOW_IN_TREE_KSU_CONFLICTS="true"),
+        )
+        self.assertEqual(proc_override.returncode, 0, msg=proc_override.stderr + proc_override.stdout)
+        self.assertIn("::warning::", proc_override.stderr)
+
+        proc_none = _run_marble("validate-inputs", env=_clean_env(**base, MANAGER="none"))
+        self.assertEqual(proc_none.returncode, 0, msg=proc_none.stderr + proc_none.stdout)
+
+    def test_matrix_total_jobs_and_unknown_rom_family(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            gh_out = Path(tmp) / "gh_out"
+            proc = _run_marble(
+                "matrix",
+                env=_clean_env(
+                    BUILD_SOURCE_MELT="true",
+                    BUILD_NONE="true",
+                    BUILD_KERNELSU_NEXT="true",
+                    GITHUB_OUTPUT=str(gh_out),
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(_parse_plain_kv(gh_out)["total_jobs"], "2")
+
+            # Temp workspace with unknown rom_family must fail cleanly.
+            tmp_root = Path(tmp) / "repo"
+            (tmp_root / "config").mkdir(parents=True)
+            (tmp_root / "config" / "managers.json").write_text(
+                (REPO_ROOT / "config" / "managers.json").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            sources = json.loads((REPO_ROOT / "config" / "kernel-sources.json").read_text(encoding="utf-8"))
+            sources["melt"]["rom_family"] = "unknown-family"
+            (tmp_root / "config" / "kernel-sources.json").write_text(json.dumps(sources), encoding="utf-8")
+            proc_bad = _run_marble(
+                "matrix",
+                cwd=tmp_root,
+                env=_clean_env(BUILD_SOURCE_MELT="true", BUILD_NONE="true", GITHUB_OUTPUT="/dev/null"),
+            )
+            self.assertNotEqual(proc_bad.returncode, 0)
+            self.assertIn("Unknown rom_family", proc_bad.stderr)
+
+    def test_packaging_empty_caller_fallback_and_marble_env_setdefault(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            env = _clean_env(
+                _caller_source="",
+                _caller_rom="",
+                _caller_pkg="",
+                _caller_kver="",
+                KERNEL_SOURCE="lineageos-23.2",
+                ROM_FAMILY="los",
+                PACKAGE_FAMILY="LOS",
+                KERNEL_VERSION="5.10.269",
+                KERNEL_SOURCE_ENV_FILE=str(tmp_path / "missing-ks.env"),
+                RESOLVED_REFS_FILE=str(tmp_path / "missing-refs.env"),
+                MANAGER="none",
+                ENABLE_SUSFS="false",
+                GITHUB_RUN_NUMBER="15",
+            )
+            proc = _run_marble("package-name", env=env)
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            self.assertEqual(
+                proc.stdout.strip(),
+                "AK3_marble_LOS_lineageos-23.2_kver-5.10.269_noroot_r15.zip",
+            )
+
+            # Verify RELEASE_DIR env overrides config/marble.env default via setdefault in packaging.py.
+            case_dir = tmp_path / "audit-abs"
+            rel_dir = _build_zip_fixture(case_dir)
+            abs_rel = tmp_path / "moved-release"
+            rel_dir.rename(abs_rel)
+            proc_audit = _run_marble(
+                "audit-zip",
+                env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR=str(abs_rel)),
+            )
+            self.assertEqual(proc_audit.returncode, 0, msg=proc_audit.stderr + proc_audit.stdout)
+            self.assertTrue((abs_rel / "zip-audit.txt").is_file())
+
+    def test_matrix_summary_partial_empty_columns_and_zip_size_fallback(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            artifacts_dir = Path(tmp) / "artifacts"
+            adir = artifacts_dir / "marble-flash-melt-kernelsu-next-susfs-image-only-r9"
+            _make_summary_artifact(
+                adir,
+                kernel_source="melt",
+                kernel_source_display="Melt",
+                kernel_source_author="Melt",
+                rom_support="Official Xiaomi stock HyperOS only",
+                package_family="MELT",
+                source_repo="mohdakil2426/android_kernel_xiaomi_marble",
+                source_ref="melt-rebase",
+                source_commit="fb35f6d7056c12ea62094aee45ea10bf903dec37",
+                toolchain="android-r416183b",
+                compiler_version="clang-r416183b",
+                compiler_commit="6e3223f76384455acde43affde3df0ea9df66c0d",
+                defconfig_mode="single",
+                defconfig="marble_defconfig",
+                base_defconfig="",
+                manager="kernelsu-next",
+                manager_repo="pershoot/KernelSU-Next",
+                manager_ref="dev-susfs",
+                manager_commit="5a8a604a9078c2fbfb50e2b0cba87b3a6f4da1c2",
+                build_code="33201",
+                build_name="v3.2.0",
+                zip_name="AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip",
+            )
+            # Add backend/tier + zip_size_bytes, then delete the zip to verify fallback size formatting.
+            info_txt = adir / "build-info.txt"
+            info_txt.write_text(
+                info_txt.read_text(encoding="utf-8")
+                + "cache_backend=ghcr-oras\ncache_restore_tier=exact\nzip_size_bytes=18432000\n",
+                encoding="utf-8",
+            )
+            (adir / "AK3_marble_MELT_melt_ksunext-v3.2.0-code33201_susfs-v2.2.0_r9.zip").unlink()
+
+            summary_path = Path(tmp) / "partial.md"
+            proc = _run_marble(
+                "matrix-summary",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(artifacts_dir),
+                    MATRIX_SUMMARY=str(summary_path),
+                    EXPECTED_JOBS="3",
+                    BUILD_SCOPE="image-only",
+                    GITHUB_RUN_NUMBER="9",
+                ),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            text = summary_path.read_text(encoding="utf-8")
+            for expected in (
+                "Partial summary",
+                "1 of 3 manager builds passed (2 failed/missing)",
+                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
+                "`ghcr-oras`",
+                "`exact`",
+                "18M",
+            ):
+                self.assertIn(expected, text)
+
+            # Empty directory with ALLOW_EMPTY=true succeeds with diagnostic caution summary.
+            empty_dir = Path(tmp) / "empty-artifacts"
+            empty_summary = Path(tmp) / "empty.md"
+            proc_empty = _run_marble(
+                "matrix-summary",
+                env=_clean_env(
+                    MATRIX_ARTIFACTS_DIR=str(empty_dir),
+                    MATRIX_SUMMARY=str(empty_summary),
+                    EXPECTED_JOBS="2",
+                    ALLOW_EMPTY="true",
+                    BUILD_SCOPE="image-only",
+                    GITHUB_RUN_NUMBER="9",
+                ),
+            )
+            self.assertEqual(proc_empty.returncode, 0, msg=proc_empty.stderr + proc_empty.stdout)
+            empty_text = empty_summary.read_text(encoding="utf-8")
+            self.assertIn("0 of 2 matrix builds passed (2 failed/missing)", empty_text)
+            self.assertIn("[!CAUTION]", empty_text)
+
+    def test_build_summary_renders_cache_backend_and_restore_tier(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            case_dir = Path(tmp) / "kernel"
+            release_dir = case_dir / "release"
+            release_dir.mkdir(parents=True)
+            (release_dir / "zip-name.env").write_text("zip_name=test.zip\nzip_sha256=deadbeef\n", encoding="utf-8")
+            (release_dir / "build-info.txt").write_text(
+                "\n".join([
+                    "source_repo=mohdakil2426/android_kernel_xiaomi_marble",
+                    "source_ref=melt-rebase",
+                    "source_commit=fb35f6d7056c12ea62094aee45ea10bf903dec37",
+                    "manager=none",
+                    "enable_susfs=false",
+                    "cache_backend=ghcr-oras",
+                    "cache_restore_tier=fallback",
+                    "ccache_hit=false",
+                    "thinlto_cache_hit=false",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            proc = _run_marble(
+                "build-summary",
+                env=_clean_env(KERNEL_DIR=str(case_dir), RELEASE_DIR="release", GITHUB_RUN_NUMBER="7"),
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            summary_text = (release_dir / "summary.md").read_text(encoding="utf-8")
+            for expected in ("Cache backend", "`ghcr-oras`", "Restore tier", "`fallback`", "ccache hit", "ThinLTO hit"):
+                self.assertIn(expected, summary_text)
 
 
 class TestCheckDocs(unittest.TestCase):

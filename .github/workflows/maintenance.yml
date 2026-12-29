@@ -1,0 +1,327 @@
+name: Marble Maintenance
+
+on:
+  schedule:
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview deletions without removing GHCR versions or Actions caches"
+        type: boolean
+        default: false
+      prune_stale_tagged:
+        description: "Also prune tagged marble-cache versions older than tagged_retention_days"
+        type: boolean
+        default: false
+      tagged_retention_days:
+        description: "Retention threshold in days when prune_stale_tagged is enabled"
+        type: string
+        default: "90"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    name: Prune stale GHCR packages & Actions caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DRY_RUN: ${{ inputs.dry_run || false }}
+      PRUNE_STALE_TAGGED: ${{ inputs.prune_stale_tagged || false }}
+      TAGGED_RETENTION_DAYS: ${{ inputs.tagged_retention_days || '90' }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Prune untagged and stale GHCR package versions
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import collections
+          import datetime as dt
+          import json
+          import os
+          import subprocess
+          import sys
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          repo = os.environ["REPO"]
+          owner = repo.split("/", 1)[0]
+          gh_token = os.environ.get("GH_TOKEN", "")
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          prune_stale_tagged = os.environ.get("PRUNE_STALE_TAGGED", "false").lower() == "true"
+          raw_days = os.environ.get("TAGGED_RETENTION_DAYS", "90").strip()
+          if not raw_days.isdigit() or int(raw_days) < 1:
+              print(f"::error::TAGGED_RETENTION_DAYS must be a positive integer, got '{raw_days}'", file=sys.stderr)
+              sys.exit(1)
+          tagged_retention_days = int(raw_days)
+
+          now = dt.datetime.now(dt.timezone.utc)
+          untagged_cutoff = now - dt.timedelta(days=7)
+          tagged_cutoff = now - dt.timedelta(days=tagged_retention_days)
+
+          def run_gh(args):
+              return subprocess.run(["gh", *args], text=True, capture_output=True)
+
+          def parse_ts(raw):
+              if not raw:
+                  return None
+              return dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+
+          def is_http_403(err):
+              return "HTTP 403" in err or "Resource not accessible" in err or "Forbidden" in err
+
+          def get_ghcr_pull_token(image_repo):
+              if not gh_token:
+                  return None
+              scope = urllib.parse.quote(f"repository:{image_repo}:pull", safe="")
+              req = urllib.request.Request(f"https://ghcr.io/token?service=ghcr.io&scope={scope}")
+              basic = base64.b64encode(f"x-access-token:{gh_token}".encode("utf-8")).decode("ascii")
+              req.add_header("Authorization", f"Basic {basic}")
+              with urllib.request.urlopen(req, timeout=20) as resp:
+                  payload = json.loads(resp.read().decode("utf-8"))
+              return payload.get("token")
+
+          def collect_referenced_digests(image_repo, versions):
+              tagged_digests = [
+                  str(ver.get("name") or "")
+                  for ver in versions
+                  if ((ver.get("metadata") or {}).get("container", {}).get("tags") or []) and ver.get("name")
+              ]
+              if not tagged_digests:
+                  return set(), True
+              try:
+                  token = get_ghcr_pull_token(image_repo)
+                  if not token:
+                      print(f"::warning::No GHCR pull token available for {image_repo}; skipping untagged deletions to avoid breaking OCI indexes.")
+                      return set(), False
+              except (urllib.error.URLError, json.JSONDecodeError, OSError) as exc:
+                  print(f"::warning::Failed to obtain GHCR pull token for {image_repo}: {exc}; skipping untagged deletions.")
+                  return set(), False
+
+              accept = ", ".join((
+                  "application/vnd.oci.image.index.v1+json",
+                  "application/vnd.docker.distribution.manifest.list.v2+json",
+                  "application/vnd.oci.image.manifest.v1+json",
+                  "application/vnd.docker.distribution.manifest.v2+json",
+              ))
+              referenced = set()
+              visited = set()
+              queue = collections.deque(tagged_digests)
+              while queue:
+                  digest = queue.popleft()
+                  if digest in visited or len(visited) >= 500:
+                      continue
+                  visited.add(digest)
+                  req = urllib.request.Request(f"https://ghcr.io/v2/{image_repo}/manifests/{digest}")
+                  req.add_header("Authorization", f"Bearer {token}")
+                  req.add_header("Accept", accept)
+                  try:
+                      with urllib.request.urlopen(req, timeout=20) as resp:
+                          manifest = json.loads(resp.read().decode("utf-8"))
+                  except urllib.error.HTTPError as exc:
+                      if exc.code == 404:
+                          continue
+                      print(f"::warning::Failed to inspect manifest {image_repo}@{digest} (HTTP {exc.code}); skipping untagged deletions.")
+                      return referenced, False
+                  except (urllib.error.URLError, json.JSONDecodeError, OSError) as exc:
+                      print(f"::warning::Failed to inspect manifest {image_repo}@{digest}: {exc}; skipping untagged deletions.")
+                      return referenced, False
+                  for child in (manifest.get("manifests") or []):
+                      child_digest = child.get("digest")
+                      if child_digest:
+                          referenced.add(str(child_digest))
+                          if child_digest not in visited:
+                              queue.append(str(child_digest))
+              return referenced, True
+
+          owner_res = run_gh(["api", f"repos/{repo}", "--jq", ".owner.type"])
+          if owner_res.returncode != 0:
+              print(f"::error::Failed to inspect repository owner type: {owner_res.stderr.strip()}", file=sys.stderr)
+              sys.exit(1)
+          owner_type = owner_res.stdout.strip()
+          pkg_scope = f"orgs/{owner}" if owner_type == "Organization" else f"users/{owner}"
+
+          packages = [
+              ("marble-cache", prune_stale_tagged),
+              ("marble-env-android-r416183b", False),
+              ("marble-env-llvm-22.1.8", False),
+          ]
+
+          deleted = 0
+          would_delete = 0
+          had_error = False
+
+          for pkg, allow_tagged_prune in packages:
+              list_res = run_gh([
+                  "api", "--paginate", "--slurp",
+                  f"{pkg_scope}/packages/container/{pkg}/versions?per_page=100",
+              ])
+              if list_res.returncode != 0:
+                  err = list_res.stderr.strip()
+                  if "HTTP 404" in err or "Not Found" in err:
+                      print(f"Skipping missing GHCR package {pkg} (404)")
+                      continue
+                  if is_http_403(err):
+                      print(f"::warning::Permission denied (403) listing versions for {pkg}; grant Package Admin access to clean GHCR: {err}")
+                      had_error = True
+                      continue
+                  print(f"::error::Failed to list versions for {pkg}: {err}", file=sys.stderr)
+                  had_error = True
+                  continue
+
+              pages = json.loads(list_res.stdout or "[]")
+              versions = [v for page in pages for v in (page if isinstance(page, list) else [])]
+              image_repo = f"{owner}/{pkg}".lower()
+              referenced_digests, index_check_ok = collect_referenced_digests(image_repo, versions)
+              print(
+                  f"Checking GHCR package {pkg}: {len(versions)} version(s), "
+                  f"{len(referenced_digests)} index-referenced digest(s), index_check_ok={index_check_ok}"
+              )
+
+              for ver in versions:
+                  vid = ver.get("id")
+                  digest = str(ver.get("name") or "")
+                  tags = (ver.get("metadata") or {}).get("container", {}).get("tags") or []
+                  ts = parse_ts(ver.get("updated_at") or ver.get("created_at"))
+                  if not vid or ts is None:
+                      continue
+
+                  reason = None
+                  if len(tags) == 0 and ts < untagged_cutoff:
+                      if not index_check_ok:
+                          print(f"Skipping untagged {pkg} version {vid} ({digest}): OCI index references could not be verified")
+                          continue
+                      if digest and digest in referenced_digests:
+                          print(f"Skipping untagged {pkg} version {vid} ({digest}): referenced by a tagged OCI index")
+                          continue
+                      reason = f"untagged older than 7d (updated_at={ts.isoformat()})"
+                  elif allow_tagged_prune and len(tags) > 0 and ts < tagged_cutoff:
+                      reason = f"tagged {tags} not updated in >{tagged_retention_days}d (updated_at={ts.isoformat()})"
+
+                  if not reason:
+                      continue
+
+                  if dry_run:
+                      print(f"[dry-run] Would delete {pkg} version {vid}: {reason}")
+                      would_delete += 1
+                  else:
+                      del_res = run_gh([
+                          "api", "-X", "DELETE",
+                          f"{pkg_scope}/packages/container/{pkg}/versions/{vid}",
+                      ])
+                      if del_res.returncode != 0:
+                          err = del_res.stderr.strip()
+                          if is_http_403(err):
+                              print(f"::warning::Permission denied (403) deleting {pkg} version {vid}; grant Package Admin access: {err}")
+                              had_error = True
+                              break
+                          print(f"::error::Failed to delete {pkg} version {vid}: {err}", file=sys.stderr)
+                          had_error = True
+                          break
+                      print(f"Deleted {pkg} version {vid}: {reason}")
+                      deleted += 1
+
+          print(
+              f"GHCR pruning complete (dry_run={dry_run}, prune_stale_tagged={prune_stale_tagged}, "
+              f"tagged_retention_days={tagged_retention_days}, deleted={deleted}, would_delete={would_delete})"
+          )
+          if had_error:
+              sys.exit(1)
+          PY
+
+      - name: Prune stale and legacy Actions caches
+        if: ${{ always() && !cancelled() }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import subprocess
+          import sys
+
+          repo = os.environ["REPO"]
+          dry_run = os.environ.get("DRY_RUN", "false").lower() == "true"
+          now = dt.datetime.now(dt.timezone.utc)
+          stale_cutoff = now - dt.timedelta(days=7)
+          legacy_substrings = (
+              "lineageos-490755fc",
+              "aosp-pablo-4e354f24",
+              "pa-gr-bc534501",
+              "marble-builder-llvm-v1-",
+              "marble-builder-ccache-v4-",
+              "marble-builder-thinlto-v1-",
+          )
+
+          def run_gh(args):
+              return subprocess.run(["gh", *args], text=True, capture_output=True)
+
+          def parse_ts(raw):
+              if not raw:
+                  return None
+              return dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+
+          list_res = run_gh([
+              "api", "--paginate", "--slurp",
+              f"repos/{repo}/actions/caches?per_page=100",
+          ])
+          if list_res.returncode != 0:
+              print(f"::error::Failed to list Actions caches: {list_res.stderr.strip()}", file=sys.stderr)
+              sys.exit(1)
+
+          pages = json.loads(list_res.stdout or "[]")
+          caches = [c for page in pages for c in (page.get("actions_caches") or [])]
+          print(f"Checking Actions caches: {len(caches)} entry/entries")
+
+          deleted = 0
+          would_delete = 0
+
+          for entry in caches:
+              cid = entry.get("id")
+              key = entry.get("key") or ""
+              ts = parse_ts(entry.get("last_accessed_at") or entry.get("created_at"))
+              if not cid:
+                  continue
+
+              matched_legacy = next((s for s in legacy_substrings if s in key), None)
+              reason = None
+              if matched_legacy:
+                  reason = f"legacy key pattern '{matched_legacy}' (key={key})"
+              elif ts is not None and ts < stale_cutoff:
+                  reason = f"not accessed in >7d (last_accessed_at={ts.isoformat()}, key={key})"
+
+              if not reason:
+                  continue
+
+              if dry_run:
+                  print(f"[dry-run] Would delete cache {cid}: {reason}")
+                  would_delete += 1
+              else:
+                  del_res = run_gh([
+                      "api", "-X", "DELETE",
+                      f"repos/{repo}/actions/caches/{cid}",
+                  ])
+                  if del_res.returncode != 0:
+                      err = del_res.stderr.strip()
+                      if "HTTP 404" in err or "Not Found" in err:
+                          print(f"Skipping cache {cid} (already evicted / 404)")
+                          continue
+                      print(f"::error::Failed to delete cache {cid}: {err}", file=sys.stderr)
+                      sys.exit(1)
+                  print(f"Deleted cache {cid}: {reason}")
+                  deleted += 1
+
+          print(f"Actions cache pruning complete (dry_run={dry_run}, deleted={deleted}, would_delete={would_delete})")
+          PY

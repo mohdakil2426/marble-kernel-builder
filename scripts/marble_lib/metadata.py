@@ -37,15 +37,21 @@ from .common import (
 # ── parse-manager-log ────────────────────────────────────────────────────────
 
 
+def _resolve_release_dir(marble_env: dict[str, str]) -> Path:
+    release_dir_name = os.environ.get("RELEASE_DIR") or marble_env.get("RELEASE_DIR") or "release"
+    if Path(release_dir_name).is_absolute():
+        return Path(release_dir_name)
+    return Path(os.environ.get("KERNEL_DIR") or "kernel-source") / release_dir_name
+
+
 def cmd_parse_manager_log(_args: argparse.Namespace) -> int:
     if os.environ.get("MANAGER", "") == "none":
         return 0
 
     marble_env = load_env(DEFAULT_MARBLE_ENV)
-    release_dir_name = marble_env.get("RELEASE_DIR") or "release"
-    kernel_dir = Path(os.environ.get("KERNEL_DIR") or "kernel-source")
+    release_dir = _resolve_release_dir(marble_env)
     refs_file = Path(os.environ.get("RESOLVED_REFS_FILE") or DEFAULT_RESOLVED_REFS_ENV)
-    build_log = kernel_dir / release_dir_name / "build.log"
+    build_log = release_dir / "build.log"
 
     refs_file.parent.mkdir(parents=True, exist_ok=True)
     if not build_log.is_file():
@@ -142,9 +148,7 @@ def cmd_parse_manager_log(_args: argparse.Namespace) -> int:
 
 def cmd_write_build_info(_args: argparse.Namespace) -> int:
     marble_env = load_env(DEFAULT_MARBLE_ENV)
-    release_dir = Path(os.environ.get("KERNEL_DIR") or "kernel-source") / (
-        marble_env.get("RELEASE_DIR") or "release"
-    )
+    release_dir = _resolve_release_dir(marble_env)
     build_info_path = release_dir / "build-info.txt"
     zip_env_path = release_dir / "zip-name.env"
     json_path = release_dir / "build-info.json"
@@ -194,6 +198,8 @@ def cmd_write_build_info(_args: argparse.Namespace) -> int:
             "peak_rss_mb": info.get("peak_rss_mb", ""),
         },
         "cache": {
+            "backend": info.get("cache_backend", ""),
+            "restore_tier": info.get("cache_restore_tier", ""),
             "ccache_key": info.get("ccache_key", ""),
             "ccache_hit": info.get("ccache_hit", ""),
             "thinlto_cache_key": info.get("thinlto_cache_key", ""),
@@ -239,6 +245,7 @@ def cmd_write_build_info(_args: argparse.Namespace) -> int:
         "artifact": {
             "zip_name": zip_info.get("zip_name", ""),
             "zip_sha256": zip_info.get("zip_sha256", ""),
+            "zip_size_bytes": zip_info.get("zip_size_bytes") or info.get("zip_size_bytes", ""),
             "anykernel3_commit": info.get("anykernel3_commit", ""),
         },
     }

@@ -40,10 +40,12 @@ package_family=MELT
 kernel_source=melt
 kernel_source_author=Melt
 rom_support=Official Xiaomi stock HyperOS only
+cache_backend=ghcr-oras
+cache_restore_tier=exact
 ccache_hit=false
 thinlto_cache_hit=false
-ccache_key=marble-builder-ccache-v4-test-key
-thinlto_cache_key=marble-builder-thinlto-v1-test-key
+ccache_key=marble-builder-ccache-v5-test-key
+thinlto_cache_key=marble-builder-thinlto-v2-test-key
 manager=${manager}
 manager_repo=${manager_repo}
 manager_ref=${manager_ref}
@@ -99,7 +101,9 @@ required_patterns=(
   'badge/LTO-thin'
   '^## .*Cache$'
   'marble-ci-cache-start'
-  'Actions ccache'
+  '\| Manager \| Backend \| Restore tier \| ccache \| ThinLTO \| Hit rate \|'
+  '`ghcr-oras`'
+  '`exact`'
   'GitHub Release notes'
   'ccache -s'
   'github.com/mohdakil2426/android_kernel_xiaomi_marble'
@@ -151,10 +155,17 @@ done
 
 # Cache section must not appear in release-stripped notes.
 release_notes="${tmp_dir}/matrix-summary-release.md"
-# shellcheck disable=SC1091
-source scripts/lib/summary-common.sh
-summary_strip_cache_section "${summary}" "${release_notes}"
-if grep -Eq 'marble-ci-cache|Actions ccache' "${release_notes}"; then
+python3 - "${summary}" "${release_notes}" <<'PY'
+import pathlib
+import sys
+
+sys.path.insert(0, "scripts")
+from marble_lib.common import strip_cache_section
+
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+pathlib.Path(sys.argv[2]).write_text(strip_cache_section(src), encoding="utf-8")
+PY
+if grep -Eq 'marble-ci-cache|\| Manager \| Backend \| Restore tier \|' "${release_notes}"; then
   echo "FAIL: release notes still contain CI cache section" >&2
   exit 1
 fi

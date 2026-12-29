@@ -7,6 +7,7 @@ cd "${repo_root}"
 core=.github/workflows/build-core.yml
 preflight=.github/workflows/preflight.yml
 matrix=.github/workflows/build-matrix.yml
+maintenance=.github/workflows/maintenance.yml
 promote=.github/workflows/promote-release.yml
 [[ -f "${core}" ]] || {
   echo "FAIL: reusable build workflow is missing" >&2
@@ -16,13 +17,13 @@ promote=.github/workflows/promote-release.yml
 required_core_patterns=(
   'workflow_call:'
   'contents: read'
+  'packages: read'
   'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
   'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
   'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
   'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'
-  'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
   'persist-credentials: false'
   'git clone --filter=blob:none --no-checkout --depth=1'
   'sparse-checkout set "${ANDROID_CLANG_VERSION}"'
@@ -32,6 +33,12 @@ required_core_patterns=(
   'cache_mode:'
   'cache_mode='
   "inputs.cache_mode == 'seed'"
+  'cache_backend'
+  'ccache_compress'
+  'prefetched_refs_json'
+  'susfs_bundle_artifact'
+  'oci-cache.sh'
+  'Restore AnyKernel3 cache'
   'compression-level: 0'
   'retention-days: 30'
   'marble-builder-ccache-v5-'
@@ -41,11 +48,10 @@ required_core_patterns=(
   'runner_image_version='
   'ccache_hit='
   'publish_step_summary'
-  'Read manager build metadata'
-  'Write build-info JSON'
+  'scripts/read-manager-build-metadata.sh'
+  'scripts/write-build-info-json.sh'
   'kernel-source/release/zip-audit.txt'
-  'Generate artifact attestation'
-  'name=marble-flash-${{ inputs.artifact_label }}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}'
+  'name=marble-flash-${ARTIFACT_LABEL}-${BUILD_SCOPE}-r${GITHUB_RUN_NUMBER}'
 )
 
 for pattern in "${required_core_patterns[@]}"; do
@@ -60,18 +66,20 @@ if grep -Fq 'kernel_source/release/' "${core}"; then
   exit 1
 fi
 
-# Security isolation: jobs.build must stay contents:read only with no job-wide GH_TOKEN or OIDC attestation.
-build_job="$(awk '/^  build:/{f=1} /^  attest:/{f=0} f' "${core}")"
+# Security isolation: jobs.build must stay contents:read + packages:read only (no write or OIDC perms).
+build_job="$(awk '/^  build:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${core}")"
 [[ -n "${build_job}" ]] || {
   echo "FAIL: build-core missing jobs.build block" >&2
   exit 1
 }
-grep -Fq 'contents: read' <<<"${build_job}" || {
-  echo "FAIL: jobs.build must grant contents: read" >&2
-  exit 1
-}
-if grep -Eq 'id-token: write|attestations: write|actions/attest' <<<"${build_job}"; then
-  echo "FAIL: jobs.build must not hold OIDC/attestation permissions or run actions/attest" >&2
+for read_perm in 'contents: read' 'packages: read'; do
+  grep -Fq "${read_perm}" <<<"${build_job}" || {
+    echo "FAIL: jobs.build must grant ${read_perm}" >&2
+    exit 1
+  }
+done
+if grep -v '^[[:space:]]*#' <<<"${build_job}" | grep -Eq 'contents: write|packages: write|id-token: write|attestations: write|actions/attest'; then
+  echo "FAIL: jobs.build must not hold write/OIDC/attestation permissions or run actions/attest" >&2
   exit 1
 fi
 build_job_env="$(awk '/^    env:/{f=1} /^    steps:/{f=0} f' <<<"${build_job}")"
@@ -79,39 +87,44 @@ if grep -Fq 'GH_TOKEN:' <<<"${build_job_env}"; then
   echo "FAIL: jobs.build.env must not expose job-wide GH_TOKEN" >&2
   exit 1
 fi
-resolve_refs_step="$(awk '/^      - name: Resolve refs$/{f=1; next} f && /^      - name:/{exit} f' <<<"${build_job}")"
-grep -Fq 'GH_TOKEN: ${{ github.token }}' <<<"${resolve_refs_step}" || {
-  echo "FAIL: Resolve refs step must receive step-scoped GH_TOKEN" >&2
+grep -Fq 'GH_TOKEN: ${{ github.token }}' <<<"${build_job}" || {
+  echo "FAIL: jobs.build must keep GH_TOKEN step-scoped" >&2
   exit 1
 }
 
-# Isolated downstream attest job owns OIDC and attestation permissions.
-attest_job="$(awk '/^  attest:/{f=1} f' "${core}")"
-[[ -n "${attest_job}" ]] || {
-  echo "FAIL: build-core missing isolated jobs.attest job" >&2
+# Attestation moved out of build-core.yml into batched finalize job in build-matrix.yml.
+if grep -Eq '^  attest:' "${core}"; then
+  echo "FAIL: build-core must not define jobs.attest (moved to batched finalize in build-matrix.yml)" >&2
+  exit 1
+fi
+
+# Isolated downstream save-cache job owns packages:write for ghcr-oras seed runs.
+save_cache_job="$(awk '/^  save-cache:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${core}")"
+[[ -n "${save_cache_job}" ]] || {
+  echo "FAIL: build-core missing isolated jobs.save-cache job" >&2
   exit 1
 }
-for attest_pattern in \
+for save_pattern in \
   'needs: build' \
   'contents: read' \
-  'id-token: write' \
-  'attestations: write' \
-  'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333' \
-  'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6'
+  'packages: write' \
+  "inputs.cache_mode == 'seed'" \
+  "inputs.cache_backend == 'ghcr-oras'" \
+  'oci-cache.sh'
 do
-  grep -Fq "${attest_pattern}" <<<"${attest_job}" || {
-    echo "FAIL: jobs.attest missing pattern: ${attest_pattern}" >&2
+  grep -Fq "${save_pattern}" <<<"${save_cache_job}" || {
+    echo "FAIL: jobs.save-cache missing pattern: ${save_pattern}" >&2
     exit 1
   }
 done
-if grep -Fq 'contents: write' <<<"${attest_job}"; then
-  echo "FAIL: jobs.attest must not grant contents: write" >&2
+if grep -v '^[[:space:]]*#' <<<"${save_cache_job}" | grep -Eq 'contents: write|id-token: write|attestations: write'; then
+  echo "FAIL: jobs.save-cache must not grant contents:write, id-token:write, or attestations:write" >&2
   exit 1
 fi
 
 # Cache saves must be gated by inputs.cache_mode == 'seed'.
-for save_step in 'Save ccache' 'Check ThinLTO cache before save' 'Save ThinLTO cache'; do
-  step_block="$(grep -F -A3 "name: ${save_step}" "${core}" || true)"
+for save_step in 'Save ccache' 'Save ThinLTO cache'; do
+  step_block="$(grep -F -A5 "name: ${save_step}" "${core}" || true)"
   grep -Fq "inputs.cache_mode == 'seed'" <<<"${step_block}" || {
     echo "FAIL: ${save_step} must require inputs.cache_mode == 'seed'" >&2
     exit 1
@@ -124,18 +137,21 @@ if grep -Eq 'debug_artifacts|marble-debug-|Upload debug artifacts|retention-days
 fi
 
 # Object caches: save on failure too (!cancelled), not success-only — keeps partial compile work.
-grep -Fq '!cancelled()' "${core}" || {
-  echo "FAIL: ccache/ThinLTO save must allow failed builds via !cancelled()" >&2
-  exit 1
-}
-if grep -E 'Save ccache|Save ThinLTO cache' -A6 "${core}" | grep -q 'success()'; then
+for cache_step in 'Save ccache (GHA)' 'Save ThinLTO cache (GHA)' 'Pack cache bundle (GHCR seed)'; do
+  cache_step_block="$(grep -F -A3 "name: ${cache_step}" "${core}" || true)"
+  grep -Fq 'always()' <<<"${cache_step_block}" || {
+    echo "FAIL: ${cache_step} must use always() so it runs after a failed build" >&2
+    exit 1
+  }
+  grep -Fq '!cancelled()' <<<"${cache_step_block}" || {
+    echo "FAIL: ${cache_step} must guard against cancellation via !cancelled()" >&2
+    exit 1
+  }
+done
+if grep -E 'Save ccache|Save ThinLTO cache|Pack cache bundle' -A6 "${core}" | grep -q 'success()'; then
   echo "FAIL: object-cache save must not be success()-only (partial compiles should persist)" >&2
   exit 1
 fi
-grep -Fq 'always()' "${core}" || {
-  echo "FAIL: object-cache save steps should use always() so they run after a failed build" >&2
-  exit 1
-}
 
 grep -Fq 'CCACHE_COMPILERCHECK=content' scripts/build-kernel.sh || {
   echo "FAIL: ccache compiler validation is not content-based" >&2
@@ -143,12 +159,32 @@ grep -Fq 'CCACHE_COMPILERCHECK=content' scripts/build-kernel.sh || {
 }
 
 grep -Fq 'ccache -M 4G' scripts/build-kernel.sh || {
-  echo "FAIL: ccache maximum is not 4 GiB" >&2
+  echo "FAIL: ccache maximum for Clang is not 4 GiB" >&2
   exit 1
 }
 
-grep -Fq 'compression=true' scripts/build-kernel.sh || {
-  echo "FAIL: ccache compression must stay enabled" >&2
+grep -Fq 'ccache -M 6G' scripts/build-kernel.sh || {
+  echo "FAIL: ccache maximum for LLVM is not 6 GiB" >&2
+  exit 1
+}
+
+grep -Fq 'ccache -c || true' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh should run ccache -c to keep restored caches bounded" >&2
+  exit 1
+}
+
+grep -Fq 'JOBS_CAP > 0 && JOBS > JOBS_CAP' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh must guard JOBS_CAP > 0 && JOBS > JOBS_CAP" >&2
+  exit 1
+}
+
+grep -Fq -- '--thinlto-cache-policy=cache_size_bytes=2g:cache_size_files=100000' scripts/build-kernel.sh || {
+  echo "FAIL: build-kernel.sh ThinLTO wrapper missing cache size/files policy" >&2
+  exit 1
+}
+
+grep -Fq 'CCACHE_COMPRESS="${CCACHE_COMPRESS:-false}"' scripts/build-kernel.sh || {
+  echo "FAIL: CCACHE_COMPRESS must default to false in build-kernel.sh" >&2
   exit 1
 }
 
@@ -168,8 +204,18 @@ grep -Fq 'echo "lto=${LTO:-thin}"' .github/workflows/build-core.yml || {
   exit 1
 }
 
-[[ -f scripts/lib/summary-common.sh ]] || {
-  echo "FAIL: shared summary helper library is missing" >&2
+[[ ! -e scripts/lib/summary-common.sh ]] || {
+  echo "FAIL: removed dead helper scripts/lib/summary-common.sh must not reappear" >&2
+  exit 1
+}
+
+[[ -f scripts/lib/git-common.sh ]] || {
+  echo "FAIL: shared git helper library scripts/lib/git-common.sh is missing" >&2
+  exit 1
+}
+
+[[ -f scripts/install-oras.sh ]] || {
+  echo "FAIL: shared ORAS installer scripts/install-oras.sh is missing" >&2
   exit 1
 }
 
@@ -300,7 +346,18 @@ if grep -Eq 'ui_separator_manager_fake_button|ui_separator_config_fake_button|in
   exit 1
 fi
 
-for out_key in 'matrix:' 'seed_matrix:' 'fanout_matrix:' 'has_fanout:'; do
+for out_key in \
+  'seed_melt_matrix:' \
+  'has_seed_melt:' \
+  'fanout_melt_matrix:' \
+  'has_fanout_melt:' \
+  'seed_los_matrix:' \
+  'has_seed_los:' \
+  'fanout_los_matrix:' \
+  'has_fanout_los:' \
+  'prefetched_refs_json:' \
+  'susfs_bundle_artifact:'
+do
   grep -Fq "${out_key}" "${matrix}" || {
     echo "FAIL: matrix setup missing output: ${out_key}" >&2
     exit 1
@@ -308,17 +365,31 @@ for out_key in 'matrix:' 'seed_matrix:' 'fanout_matrix:' 'has_fanout:'; do
 done
 
 for seed_fanout_pattern in \
-  '  seed:' \
-  '  fanout:' \
-  'needs.setup.outputs.seed_matrix' \
-  'needs.setup.outputs.fanout_matrix' \
-  "needs.setup.outputs.has_fanout == 'true'" \
+  '  seed-melt:' \
+  '  fanout-melt:' \
+  '  seed-los:' \
+  '  fanout-los:' \
+  '  finalize:' \
+  'needs.setup.outputs.seed_melt_matrix' \
+  'needs.setup.outputs.fanout_melt_matrix' \
+  'needs.setup.outputs.seed_los_matrix' \
+  'needs.setup.outputs.fanout_los_matrix' \
+  "needs.setup.outputs.has_seed_melt == 'true'" \
+  "needs.setup.outputs.has_fanout_melt == 'true'" \
+  "needs.setup.outputs.has_seed_los == 'true'" \
+  "needs.setup.outputs.has_fanout_los == 'true'" \
   'max-parallel: 16' \
   'cache_mode: seed' \
-  'cache_mode: restore-only'
+  'cache_mode: restore-only' \
+  'resolve-shared-refs.sh' \
+  'cache_backend' \
+  'ccache_compress' \
+  'prefetched_refs_json' \
+  'susfs_bundle_artifact' \
+  'susfs4ksu-bundle'
 do
   grep -Fq "${seed_fanout_pattern}" "${matrix}" || {
-    echo "FAIL: matrix workflow missing seed/fanout pattern: ${seed_fanout_pattern}" >&2
+    echo "FAIL: matrix workflow missing seed/fanout/lane pattern: ${seed_fanout_pattern}" >&2
     exit 1
   }
 done
@@ -391,11 +462,6 @@ grep -Fq 'inputs.toolchain' "${wrapper}" || {
   exit 1
 }
 
-grep -Fq 'Resolve toolchain' "${core}" || {
-  echo "FAIL: build-core must resolve toolchain=auto after kernel preset" >&2
-  exit 1
-}
-
 grep -Fq 'resolve-toolchain.sh' "${core}" || {
   echo "FAIL: build-core must call scripts/resolve-toolchain.sh" >&2
   exit 1
@@ -449,8 +515,7 @@ if grep -Fq 'pierotofy/set-swap-space' "${core}"; then
 fi
 
 required_toolchain_patterns=(
-  'Restore LLVM 22.1.8'
-  'Fetch LLVM 22.1.8'
+  'Prepare build environment'
   'sha256sum -c -'
   'LLVM_22_1_8_URL'
   'LLVM_22_1_8_SHA256'
@@ -475,17 +540,54 @@ grep -Fq 'create_draft_release: true' "${matrix}" && {
   exit 1
 }
 
+# Batched finalize job owns summary generation + single-VM actions/attest.
+finalize_job="$(awk '/^  finalize:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
+[[ -n "${finalize_job}" ]] || {
+  echo "FAIL: matrix workflow missing jobs.finalize block" >&2
+  exit 1
+}
+for finalize_pattern in \
+  'contents: read' \
+  'actions: read' \
+  'id-token: write' \
+  'attestations: write' \
+  'actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6' \
+  'matrix-artifacts/*/*.zip' \
+  'scripts/generate-matrix-summary.sh' \
+  'seed-melt' \
+  'fanout-melt' \
+  'seed-los' \
+  'fanout-los'
+do
+  grep -Fq -- "${finalize_pattern}" <<<"${finalize_job}" || {
+    echo "FAIL: jobs.finalize missing pattern: ${finalize_pattern}" >&2
+    exit 1
+  }
+done
+if grep -v '^[[:space:]]*#' <<<"${finalize_job}" | grep -Eq 'contents: write|packages: write'; then
+  echo "FAIL: jobs.finalize must not grant contents:write or packages:write" >&2
+  exit 1
+fi
+
 grep -Fq 'name: Create ZIP-only draft release' "${matrix}" || {
   echo "FAIL: matrix workflow does not create releases from successful same-run artifacts" >&2
   exit 1
 }
 
+release_job="$(awk '/^  release:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
+[[ -n "${release_job}" ]] || {
+  echo "FAIL: matrix workflow missing jobs.release block" >&2
+  exit 1
+}
+if grep -v '^[[:space:]]*#' <<<"${release_job}" | grep -Eq 'id-token: write|attestations: write|packages: write'; then
+  echo "FAIL: jobs.release must stay isolated to contents:write only (plus actions:read)" >&2
+  exit 1
+fi
+
 required_matrix_release_patterns=(
   'inputs.create_draft_release == true'
-  'needs: [seed, fanout, aggregate-summary]'
-  "needs.seed.result == 'success' || needs.seed.result == 'skipped'"
-  "needs.fanout.result == 'success' || needs.fanout.result == 'skipped'"
-  "needs.aggregate-summary.result == 'success'"
+  'finalize'
+  "needs.finalize.result == 'success'"
   'marble-all-r'
   'marble-multi-'
   'contents: write'
@@ -496,7 +598,7 @@ required_matrix_release_patterns=(
   '--target "${GITHUB_SHA}"'
 )
 for pattern in "${required_matrix_release_patterns[@]}"; do
-  grep -Fq -- "${pattern}" "${matrix}" || {
+  grep -Fq -- "${pattern}" <<<"${release_job}" || {
     echo "FAIL: matrix release job missing pattern: ${pattern}" >&2
     exit 1
   }
@@ -558,7 +660,7 @@ grep -Fq 'publish_step_summary: false' .github/workflows/build-matrix.yml || {
   exit 1
 }
 
-grep -Fq 'Generate combined matrix summary' .github/workflows/build-matrix.yml || {
+grep -Fq 'scripts/generate-matrix-summary.sh' .github/workflows/build-matrix.yml || {
   echo "FAIL: matrix workflow does not generate a combined summary" >&2
   exit 1
 }
@@ -593,6 +695,23 @@ grep -Fq 'directory: /docker' .github/dependabot.yml || {
   echo "FAIL: Dockerfile.marble-env is missing" >&2
   exit 1
 }
+for docker_pattern in ANYKERNEL3_REF ORAS_VERSION; do
+  grep -Fq "${docker_pattern}" docker/Dockerfile.marble-env || {
+    echo "FAIL: Dockerfile.marble-env missing pattern: ${docker_pattern}" >&2
+    exit 1
+  }
+done
+
+[[ -f "${maintenance}" ]] || {
+  echo "FAIL: maintenance workflow is missing" >&2
+  exit 1
+}
+for maint_pattern in 'schedule:' 'dry_run' 'marble-cache'; do
+  grep -Fq "${maint_pattern}" "${maintenance}" || {
+    echo "FAIL: maintenance workflow missing pattern: ${maint_pattern}" >&2
+    exit 1
+  }
+done
 
 [[ -f "${preflight}" ]] || {
   echo "FAIL: preflight workflow is missing" >&2
@@ -613,9 +732,7 @@ do
 done
 
 for pattern in \
-  'needs: [setup, seed, fanout]' \
   "needs.setup.result == 'success'" \
-  "needs.seed.result != 'skipped' || needs.fanout.result != 'skipped'" \
   'timeout-minutes: 10'
 do
   grep -Fq "${pattern}" "${matrix}" || {
@@ -624,7 +741,7 @@ do
   }
 done
 
-for pattern in "steps.cache-context.outputs.key != ''" "steps.cache-context.outputs.thinlto_key != ''" 'find "${patch_dir}" -type f -print0' 'marble-builder-llvm-v2-'; do
+for pattern in "steps.cache-context.outputs.key != ''" "steps.cache-context.outputs.thinlto_key != ''" 'find "${patch_dir}" -type f -print0'; do
   grep -Fq "${pattern}" "${core}" || {
     echo "FAIL: build-core missing Phase 0/1 pattern: ${pattern}" >&2
     exit 1
@@ -645,5 +762,204 @@ if grep -Fq 'contents: write' "${core}"; then
   echo "FAIL: build-core.yml should stay read-only; release writes belong in build-matrix.yml release job" >&2
   exit 1
 fi
+
+# Additional workflow, Docker, maintenance, and preflight invariants
+for dead_core_sym in flash_artifact_name sanitize_oci_tag; do
+  if grep -Fq "${dead_core_sym}" "${core}"; then
+    echo "FAIL: build-core.yml must not contain removed symbol: ${dead_core_sym}" >&2
+    exit 1
+  fi
+done
+
+for core_inv in \
+  'allow_in_tree_ksu_conflicts:' \
+  'CACHE_BACKEND' \
+  'CACHE_MODE' \
+  'bash scripts/oci-cache.sh tag' \
+  'scripts/install-oras.sh' \
+  'SKIP_LOGIN="true"' \
+  'trap '\''oras logout ghcr.io' \
+  'cache_restore_tier="disabled"' \
+  'GHA_THINLTO_HIT' \
+  'all_caches_exact_hit' \
+  'rm -rf kernel-source/out' \
+  'in_tree_ksu'
+do
+  grep -Fq "${core_inv}" "${core}" || {
+    echo "FAIL: build-core.yml missing invariant: ${core_inv}" >&2
+    exit 1
+  }
+done
+
+if ! awk '
+  /^      susfs_kernel_branch:/ { in_block=1; next }
+  in_block && /^      [a-z_]+:/ { exit }
+  in_block && /default: gki-android12-5.10/ { ok=1 }
+  END { exit(ok ? 0 : 1) }
+' "${core}"; then
+  echo "FAIL: build-core.yml susfs_kernel_branch must default to gki-android12-5.10" >&2
+  exit 1
+fi
+
+cfg_step="$(awk '/name: Resolve & validate config/{f=1; next} f && /- name:/{exit} f' "${core}")"
+val_line="$(grep -n 'CACHE_BACKEND\|CACHE_MODE\|SOURCE_REF' <<<"${cfg_step}" | head -n1 | cut -d: -f1 || true)"
+res_line="$(grep -n 'resolve-kernel-source.sh' <<<"${cfg_step}" | head -n1 | cut -d: -f1 || true)"
+if [[ -z "${val_line}" || -z "${res_line}" || "${val_line}" -ge "${res_line}" ]]; then
+  echo "FAIL: build-core.yml must validate raw SOURCE_REF/CACHE_BACKEND/CACHE_MODE before resolve-kernel-source.sh" >&2
+  exit 1
+fi
+
+grep -Fq 'scripts/install-oras.sh' <<<"${build_job}" || {
+  echo "FAIL: jobs.build must install ORAS via scripts/install-oras.sh" >&2
+  exit 1
+}
+for save_inv in \
+  'scripts/install-oras.sh' \
+  'SKIP_LOGIN="true"' \
+  'Warn on cache bundle download failure' \
+  'continue-on-error: true'
+do
+  grep -Fq "${save_inv}" <<<"${save_cache_job}" || {
+    echo "FAIL: jobs.save-cache missing invariant: ${save_inv}" >&2
+    exit 1
+  }
+done
+for upload_name in 'Upload flashable artifact' 'Upload cache bundle (GHCR seed)'; do
+  upload_block="$(awk -v t="name: ${upload_name}" 'index($0,t){f=1; next} f && (/^[[:space:]]*- name:/ || /^  [a-zA-Z0-9_-]+:/){exit} f' "${core}")"
+  grep -Fq 'overwrite: true' <<<"${upload_block}" || {
+    echo "FAIL: ${upload_name} must set overwrite: true" >&2
+    exit 1
+  }
+done
+
+# build-matrix.yml invariants
+grep -Fq 'allow_in_tree_ksu_conflicts:' "${matrix}" || {
+  echo "FAIL: build-matrix.yml missing allow_in_tree_ksu_conflicts input" >&2
+  exit 1
+}
+input_count="$(awk '
+  /^    inputs:/ { in_inputs=1; next }
+  in_inputs && /^permissions:/ { exit }
+  in_inputs && /^      [a-z0-9_]+:/ { count++ }
+  END { print count+0 }
+' "${matrix}")"
+[[ "${input_count}" -eq 23 ]] || {
+  echo "FAIL: expected 23 workflow_dispatch inputs in build-matrix.yml (got ${input_count})" >&2
+  exit 1
+}
+concurrency_block="$(awk '/^concurrency:/{f=1; next} f && /^[a-z]/{exit} f' "${matrix}")"
+for conc_key in \
+  inputs.susfs_version \
+  inputs.susfs_ref \
+  inputs.source_ref \
+  inputs.enable_ccache \
+  inputs.cache_backend \
+  inputs.ccache_compress \
+  inputs.create_draft_release \
+  inputs.allow_in_tree_ksu_conflicts
+do
+  grep -Fq "${conc_key}" <<<"${concurrency_block}" || {
+    echo "FAIL: build-matrix.yml concurrency.group missing ${conc_key}" >&2
+    exit 1
+  }
+done
+
+setup_outputs="$(awk '
+  /^  setup:/ { in_setup=1; next }
+  in_setup && /^    outputs:/ { in_out=1; next }
+  in_out && /^    steps:/ { exit }
+  in_out { print }
+' "${matrix}")"
+for removed_out in 'matrix:' 'seed_matrix:' 'fanout_matrix:' 'has_fanout:'; do
+  if grep -Eq "^      ${removed_out}" <<<"${setup_outputs}"; then
+    echo "FAIL: build-matrix.yml setup.outputs must not expose unused output ${removed_out}" >&2
+    exit 1
+  fi
+done
+grep -Eq '^      total_jobs:' <<<"${setup_outputs}" || {
+  echo "FAIL: build-matrix.yml setup.outputs must expose total_jobs" >&2
+  exit 1
+}
+
+fanout_melt_job="$(awk '/^  fanout-melt:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
+grep -Fq "needs.seed-melt.result == 'success'" <<<"${fanout_melt_job}" || {
+  echo "FAIL: fanout-melt must require needs.seed-melt.result == 'success'" >&2
+  exit 1
+}
+fanout_los_job="$(awk '/^  fanout-los:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
+grep -Fq "needs.seed-los.result != 'skipped'" <<<"${fanout_los_job}" || {
+  echo "FAIL: fanout-los must check needs.seed-los.result != 'skipped'" >&2
+  exit 1
+}
+
+for upload_name in 'Upload shared SUSFS bundle' 'Upload combined summary'; do
+  upload_block="$(awk -v t="name: ${upload_name}" 'index($0,t){f=1; next} f && (/^[[:space:]]*- name:/ || /^  [a-zA-Z0-9_-]+:/){exit} f' "${matrix}")"
+  grep -Fq 'overwrite: true' <<<"${upload_block}" || {
+    echo "FAIL: ${upload_name} must set overwrite: true" >&2
+    exit 1
+  }
+done
+
+for fin_inv in \
+  'continue-on-error: true' \
+  'EXPECTED_JOBS: ${{ needs.setup.outputs.total_jobs }}' \
+  'ALLOW_EMPTY: "true"' \
+  "steps.summary.outputs.has_summary == 'true'"
+do
+  grep -Fq "${fin_inv}" <<<"${finalize_job}" || {
+    echo "FAIL: jobs.finalize missing invariant: ${fin_inv}" >&2
+    exit 1
+  }
+done
+
+# build-env-images.yml + Dockerfile invariants
+build_env_wf=.github/workflows/build-env-images.yml
+for env_inv in \
+  'docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069' \
+  '--provenance=false' \
+  '--cache-from' \
+  '--cache-to'
+do
+  grep -Fq -- "${env_inv}" "${build_env_wf}" || {
+    echo "FAIL: build-env-images.yml missing invariant: ${env_inv}" >&2
+    exit 1
+  }
+done
+for df_inv in \
+  'COPY scripts/install-oras.sh' \
+  'git config --system --add safe.directory /opt/marble-anykernel3'
+do
+  grep -Fq "${df_inv}" docker/Dockerfile.marble-env || {
+    echo "FAIL: Dockerfile.marble-env missing invariant: ${df_inv}" >&2
+    exit 1
+  }
+done
+
+# maintenance.yml invariants
+for maint_inv in \
+  "cron: '0 6 * * 0'" \
+  'prune_stale_tagged:' \
+  'tagged_retention_days:' \
+  'default: "90"' \
+  'collect_referenced_digests' \
+  'always() && !cancelled()' \
+  'HTTP 404'
+do
+  grep -Fq "${maint_inv}" "${maintenance}" || {
+    echo "FAIL: maintenance.yml missing invariant: ${maint_inv}" >&2
+    exit 1
+  }
+done
+
+# preflight.yml embedded Python AST check
+for pf_inv in \
+  'Validate embedded Python syntax in workflows' \
+  'ast.parse'
+do
+  grep -Fq "${pf_inv}" "${preflight}" || {
+    echo "FAIL: preflight.yml missing invariant: ${pf_inv}" >&2
+    exit 1
+  }
+done
 
 echo "Workflow policy tests passed"

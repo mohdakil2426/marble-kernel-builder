@@ -49,13 +49,14 @@ from .matrix_summary import _discover_matrix_dirs, generate_matrix_summary
 
 
 def _resolve_packaging_context() -> dict[str, str]:
-    caller_source = os.environ.get("_caller_source", os.environ.get("KERNEL_SOURCE", ""))
-    caller_rom = os.environ.get("_caller_rom", os.environ.get("ROM_FAMILY", ""))
-    caller_pkg = os.environ.get("_caller_pkg", os.environ.get("PACKAGE_FAMILY", ""))
-    caller_kver = os.environ.get("_caller_kver", os.environ.get("KERNEL_VERSION", ""))
+    caller_source = os.environ.get("_caller_source") or os.environ.get("KERNEL_SOURCE", "")
+    caller_rom = os.environ.get("_caller_rom") or os.environ.get("ROM_FAMILY", "")
+    caller_pkg = os.environ.get("_caller_pkg") or os.environ.get("PACKAGE_FAMILY", "")
+    caller_kver = os.environ.get("_caller_kver") or os.environ.get("KERNEL_VERSION", "")
 
     merged: dict[str, str] = dict(os.environ)
-    merged.update(load_env(DEFAULT_MARBLE_ENV))
+    for key, value in load_env(DEFAULT_MARBLE_ENV).items():
+        merged.setdefault(key, value)
 
     refs_file = Path(os.environ.get("RESOLVED_REFS_FILE") or DEFAULT_RESOLVED_REFS_ENV)
     if refs_file.is_file():
@@ -185,8 +186,11 @@ def cmd_banner(_args: argparse.Namespace) -> int:
 
 def cmd_audit_zip(_args: argparse.Namespace) -> int:
     marble_env = load_env(DEFAULT_MARBLE_ENV)
-    release_dir = Path(os.environ.get("KERNEL_DIR") or "kernel-source") / (
-        marble_env.get("RELEASE_DIR") or "release"
+    release_dir_name = os.environ.get("RELEASE_DIR") or marble_env.get("RELEASE_DIR") or "release"
+    release_dir = (
+        Path(release_dir_name)
+        if Path(release_dir_name).is_absolute()
+        else Path(os.environ.get("KERNEL_DIR") or "kernel-source") / release_dir_name
     )
     zip_env_path = release_dir / "zip-name.env"
     if not zip_env_path.is_file():

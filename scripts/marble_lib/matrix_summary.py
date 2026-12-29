@@ -16,6 +16,8 @@ from .common import (
     badge_encode,
     die,
     emit_cache_section,
+    emit_warning,
+    format_byte_size,
     format_ccache_hits,
     format_size,
     load_env,
@@ -80,19 +82,114 @@ def _format_source_display(info: dict[str, str]) -> str:
     return info.get("kernel_source_display") or info.get("kernel_source") or "Melt"
 
 
+def _format_zip_size(zip_path: Path, info: dict[str, str], *, missing_label: str = "—") -> str:
+    if zip_path.is_file():
+        return format_size(zip_path)
+    raw_bytes = (info.get("zip_size_bytes") or "").strip()
+    if raw_bytes.isdigit():
+        return format_byte_size(int(raw_bytes))
+    return missing_label
+
+
+def _emit_empty_matrix_summary(
+    *,
+    summary_path: Path,
+    build_scope: str,
+    run_number: str,
+    expected_jobs: int,
+    reason: str,
+    quiet: bool,
+) -> str:
+    builder_repo = os.environ.get("GITHUB_REPOSITORY") or "mohdakil2426/marble-kernel-builder"
+    banner_ref = os.environ.get("GITHUB_SHA") or "main"
+    banner_url = f"https://raw.githubusercontent.com/{builder_repo}/{banner_ref}/docs/assets/marble-banner.svg"
+    build_date = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    run_id = os.environ.get("GITHUB_RUN_ID", "")
+    workflow_run = f"https://github.com/{builder_repo}/actions/runs/{run_id}" if run_id else f"https://github.com/{builder_repo}/actions"
+
+    if expected_jobs > 0:
+        badge_text = f"0_of_{expected_jobs}_passed"
+        result_line = f"> **0 of {expected_jobs} matrix builds passed ({expected_jobs} failed/missing).** {reason}"
+    else:
+        badge_text = "0_builds_passed"
+        result_line = f"> **0 matrix builds passed.** {reason}"
+
+    lines = [
+        '<div align="center">',
+        "",
+        f'<img src="{banner_url}" alt="Marble Kernel" width="720" />',
+        "",
+        "<br/>",
+        "",
+        "# Marble Kernel · Matrix Build",
+        "",
+        "**Failed matrix CI run — no flashable artifacts were produced**",
+        "",
+        f"`marble` · `marblein` · `{build_scope}`",
+        "",
+        "<br/>",
+        "",
+        f"[![Matrix](https://img.shields.io/badge/Matrix-{badge_text}-E53935?logo=githubactions&logoColor=white)]({workflow_run})",
+        f"[![Scope](https://img.shields.io/badge/Scope-{badge_encode(build_scope)}-2088FF)]({workflow_run})",
+        "",
+        "<br/>",
+        "",
+        f"🕐 **{build_date}** &nbsp;·&nbsp; 🔢 **Run #{run_number or 'unknown'}** &nbsp;·&nbsp; 🔗 **[View workflow]({workflow_run})**",
+        "",
+        "</div>",
+        "",
+        "---",
+        "",
+        "## ❌ Result",
+        "",
+        "> [!CAUTION]",
+        result_line,
+        "",
+        "No flashable ZIP artifacts are available for this run.",
+        "",
+    ]
+    content = "\n".join(lines)
+    if summary_path.parent and str(summary_path.parent) != ".":
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+    summary_path.write_text(content, encoding="utf-8", newline="\n")
+    if not quiet:
+        sys.stdout.write(content)
+    return content
+
+
 def generate_matrix_summary(
     *,
     artifacts_dir: Path,
     summary_path: Path,
     build_scope: str,
     run_number: str,
+    expected_jobs: int = 0,
+    allow_empty: bool = False,
     quiet: bool = False,
 ) -> str:
     if not artifacts_dir.is_dir():
+        if allow_empty:
+            return _emit_empty_matrix_summary(
+                summary_path=summary_path,
+                build_scope=build_scope,
+                run_number=run_number,
+                expected_jobs=expected_jobs,
+                reason=f"Artifacts directory not found: `{artifacts_dir}`.",
+                quiet=quiet,
+            )
         die(f"Matrix artifacts directory not found: {artifacts_dir}")
 
     artifact_dirs = _discover_matrix_dirs(artifacts_dir, require_json=False)
     if not artifact_dirs:
+        if allow_empty:
+            return _emit_empty_matrix_summary(
+                summary_path=summary_path,
+                build_scope=build_scope,
+                run_number=run_number,
+                expected_jobs=expected_jobs,
+                reason=f"No matrix flash artifact metadata found in `{artifacts_dir}`.",
+                quiet=quiet,
+            )
         die(f"No matrix flash artifact metadata found in {artifacts_dir}")
 
     marble_env = load_env(DEFAULT_MARBLE_ENV)
@@ -124,6 +221,9 @@ def generate_matrix_summary(
     multi_group = len(groups) > 1
     build_count = len(records)
     source_count = len(unique_source_ids)
+    is_partial = expected_jobs > build_count
+    missing_count = (expected_jobs - build_count) if is_partial else 0
+    total_expected = expected_jobs if is_partial else build_count
 
     first = records[0]["info"]
     workflow_run = first.get("workflow_run", "")
@@ -152,9 +252,16 @@ def generate_matrix_summary(
         susfs_badge_url = "https://img.shields.io/badge/SUSFS-mixed-FF6D00?logo=gitlab&logoColor=white"
         susfs_badge_link = susfs_records[0].get("susfs_url") or "https://gitlab.com/simonpunk/susfs4ksu"
 
-    manager_badge_url = (
-        f"https://img.shields.io/badge/Matrix-{build_count}_builds_passed-4CAF50?logo=githubactions&logoColor=white"
-    )
+    if is_partial:
+        manager_badge_url = (
+            f"https://img.shields.io/badge/Matrix-{build_count}_of_{total_expected}_passed-FF9800"
+            "?logo=githubactions&logoColor=white"
+        )
+    else:
+        manager_badge_url = (
+            f"https://img.shields.io/badge/Matrix-{build_count}_builds_passed-4CAF50"
+            "?logo=githubactions&logoColor=white"
+        )
     device_badge_url = "https://img.shields.io/badge/Device-Poco_F5_%2F_RN12_Turbo-EF5350"
     scope_badge_url = f"https://img.shields.io/badge/Scope-{badge_encode(build_scope)}-2088FF"
     lto_badge_url = f"https://img.shields.io/badge/LTO-{badge_encode(lto_badge_val)}-9C27B0"
@@ -173,7 +280,11 @@ def generate_matrix_summary(
         "",
         "# Marble Kernel · Matrix Build",
         "",
-        "**Combined summary for a successful multi-manager CI run**",
+        (
+            "**Partial summary for a multi-manager CI run**"
+            if is_partial
+            else "**Combined summary for a successful multi-manager CI run**"
+        ),
         "",
         f"`marble` · `marblein` · `{build_scope}`",
         "",
@@ -193,13 +304,22 @@ def generate_matrix_summary(
         "",
         "---",
         "",
-        "## ✅ Result",
+        "## ⚠️ Result" if is_partial else "## ✅ Result",
         "",
-        "> [!NOTE]",
+        "> [!WARNING]" if is_partial else "> [!NOTE]",
     ]
 
     if multi_group:
-        if source_count > 1:
+        if is_partial:
+            if source_count > 1:
+                lines.append(
+                    f"> **{build_count} of {total_expected} matrix builds passed ({missing_count} failed/missing) across {source_count} kernel sources ({len(groups)} build configurations).**"
+                )
+            else:
+                lines.append(
+                    f"> **{build_count} of {total_expected} matrix builds passed ({missing_count} failed/missing) across {len(groups)} build configurations.**"
+                )
+        elif source_count > 1:
             lines.append(
                 f"> **{build_count} of {build_count} matrix builds passed across {source_count} kernel sources ({len(groups)} build configurations).**"
             )
@@ -215,9 +335,19 @@ def generate_matrix_summary(
             ]
         )
     else:
+        if is_partial:
+            result_msg = (
+                f"> **{build_count} of {total_expected} manager builds passed ({missing_count} failed/missing).** "
+                "Every ZIP below was compiled from the **same** kernel commit, the **same** toolchain and the **same** SUSFS commit — they differ *only* by root manager."
+            )
+        else:
+            result_msg = (
+                f"> **{build_count} of {build_count} manager builds passed.** "
+                "Every ZIP below was compiled from the **same** kernel commit, the **same** toolchain and the **same** SUSFS commit — they differ *only* by root manager."
+            )
         lines.extend(
             [
-                f"> **{build_count} of {build_count} manager builds passed.** Every ZIP below was compiled from the **same** kernel commit, the **same** toolchain and the **same** SUSFS commit — they differ *only* by root manager.",
+                result_msg,
                 "",
                 "| Manager | Version | Code | SUSFS | Build | Size |",
                 "|:---|:---|:---:|:---:|:---:|:---:|",
@@ -231,7 +361,7 @@ def generate_matrix_summary(
         ver_cell = _mgr_version_only(info)
         code_cell = _mgr_code_only(info)
         susfs_cell = "🛡️ on" if info.get("enable_susfs") == "true" else "—"
-        size_cell = format_size(rec["dir"] / rec["zip_name"])
+        size_cell = _format_zip_size(rec["dir"] / rec["zip_name"], info)
         if multi_group:
             src_name = _format_source_display(info)
             lines.append(
@@ -346,8 +476,19 @@ def generate_matrix_summary(
                 "| 📱 **Device** | Poco F5 (`marblein`) · Redmi Note 12 Turbo (`marble`) |",
             ]
         )
-        _append_group_config_rows(lines, first, build_scope, build_count)
+        _append_group_config_rows(
+            lines,
+            first,
+            build_scope,
+            build_count,
+            expected_count=total_expected if is_partial else None,
+        )
     else:
+        result_cell = (
+            f"⚠️ **{build_count} / {total_expected}** matrix builds passed ({missing_count} failed/missing)"
+            if is_partial
+            else f"**{build_count} / {build_count}** matrix builds passed"
+        )
         lines.extend(
             [
                 "| | |",
@@ -355,7 +496,7 @@ def generate_matrix_summary(
                 "| 📱 **Device** | Poco F5 (`marblein`) · Redmi Note 12 Turbo (`marble`) |",
                 f"| 🛠️ **Build scope** | `{build_scope}` |",
                 f"| 🧬 **Sources / configs** | **{source_count}** source(s) · **{len(groups)}** build configuration(s) |",
-                f"| ✅ **Result** | **{build_count} / {build_count}** matrix builds passed |",
+                f"| {'⚠️' if is_partial else '✅'} **Result** | {result_cell} |",
                 "",
             ]
         )
@@ -382,28 +523,34 @@ def generate_matrix_summary(
     if multi_group:
         lines.extend(
             [
-                "| Source | Manager | Actions ccache | Actions ThinLTO | Hit rate |",
-                "|:---|:---|:---:|:---:|:---:|",
+                "| Source | Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
+                "|:---|:---|:---:|:---:|:---:|:---:|:---:|",
             ]
         )
     else:
         lines.extend(
             [
-                "| Manager | Actions ccache | Actions ThinLTO | Hit rate |",
-                "|:---|:---:|:---:|:---:|",
+                "| Manager | Backend | Restore tier | ccache | ThinLTO | Hit rate |",
+                "|:---|:---:|:---:|:---:|:---:|:---:|",
             ]
         )
     for rec in records:
         info = rec["info"]
         display = manager_display_name(managers, info.get("manager", ""))
+        backend = info.get("cache_backend") or "unknown"
+        tier = info.get("cache_restore_tier") or "unknown"
         ccache = info.get("ccache_hit") or "unknown"
         thin = info.get("thinlto_cache_hit") or "n/a"
         rate = format_ccache_hits(rec["dir"] / "ccache-stats.txt")
         if multi_group:
             src_name = _format_source_display(info)
-            lines.append(f"| **{src_name}** | **{display}** | `{ccache}` | `{thin}` | {rate} |")
+            lines.append(
+                f"| **{src_name}** | **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} |"
+            )
         else:
-            lines.append(f"| **{display}** | `{ccache}` | `{thin}` | {rate} |")
+            lines.append(
+                f"| **{display}** | `{backend}` | `{tier}` | `{ccache}` | `{thin}` | {rate} |"
+            )
     lines.append("")
     for rec in records:
         info = rec["info"]
@@ -575,7 +722,7 @@ def generate_matrix_summary(
             zip_size = format_size(zip_path)
             zip_sha = sha256_file(zip_path)
         else:
-            zip_size = "missing"
+            zip_size = _format_zip_size(zip_path, info, missing_label="missing")
             zip_sha = "missing"
         if multi_group:
             lines.append(
@@ -753,6 +900,7 @@ def _append_group_config_rows(
     build_count: int,
     *,
     row_label: str = "manager builds",
+    expected_count: int | None = None,
 ) -> None:
     source_repo = info.get("source_repo", "")
     source_ref = info.get("source_ref", "")
@@ -826,7 +974,13 @@ def _append_group_config_rows(
         if disk_before:
             runner_text += f" · `{disk_before} GiB` free before build"
         lines.append(f"| 🖥️ **Runner** | {runner_text} |")
-    lines.append(f"| ✅ **Result** | **{build_count} / {build_count}** {row_label} passed |")
+    if expected_count is not None and expected_count > build_count:
+        missing = expected_count - build_count
+        lines.append(
+            f"| ⚠️ **Result** | **{build_count} / {expected_count}** {row_label} passed ({missing} failed/missing) |"
+        )
+    else:
+        lines.append(f"| ✅ **Result** | **{build_count} / {build_count}** {row_label} passed |")
 
 
 def _append_repro_yaml(
@@ -872,11 +1026,21 @@ def cmd_matrix_summary(_args: argparse.Namespace) -> int:
     summary_path = Path(os.environ.get("MATRIX_SUMMARY") or "matrix-summary.md")
     build_scope = os.environ.get("BUILD_SCOPE") or "image-only"
     run_number = os.environ.get("SOURCE_RUN_NUMBER") or os.environ.get("GITHUB_RUN_NUMBER") or ""
+    raw_expected = (os.environ.get("EXPECTED_JOBS") or "").strip()
+    expected_jobs = 0
+    if raw_expected:
+        if raw_expected.isdigit():
+            expected_jobs = int(raw_expected)
+        else:
+            emit_warning(f"Ignoring invalid EXPECTED_JOBS={raw_expected!r}")
+    allow_empty = os.environ.get("ALLOW_EMPTY", "false").lower() == "true"
     generate_matrix_summary(
         artifacts_dir=artifacts_dir,
         summary_path=summary_path,
         build_scope=build_scope,
         run_number=run_number,
+        expected_jobs=expected_jobs,
+        allow_empty=allow_empty,
         quiet=False,
     )
     return 0

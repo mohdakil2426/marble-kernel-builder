@@ -28,6 +28,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
       - name: Log in to GHCR
         env:
           GHCR_TOKEN: ${{ github.token }}
@@ -44,12 +47,37 @@ jobs:
           SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
         run: |
           set -euo pipefail
+          # shellcheck disable=SC1091
+          source config/marble.env
+          : "${ANYKERNEL3_REF:?missing ANYKERNEL3_REF in config/marble.env}"
+          : "${ORAS_VERSION:?missing ORAS_VERSION in config/marble.env}"
+          : "${ORAS_URL:?missing ORAS_URL in config/marble.env}"
+          : "${ORAS_SHA256:?missing ORAS_SHA256 in config/marble.env}"
+          : "${LLVM_22_1_8_URL:?missing LLVM_22_1_8_URL in config/marble.env}"
+          : "${LLVM_22_1_8_SHA256:?missing LLVM_22_1_8_SHA256 in config/marble.env}"
+          : "${ANDROID_CLANG_REPO:?missing ANDROID_CLANG_REPO in config/marble.env}"
+          : "${ANDROID_CLANG_REF:?missing ANDROID_CLANG_REF in config/marble.env}"
+          : "${ANDROID_CLANG_REF_COMMIT:?missing ANDROID_CLANG_REF_COMMIT in config/marble.env}"
+          : "${ANDROID_CLANG_VERSION:?missing ANDROID_CLANG_VERSION in config/marble.env}"
           image="ghcr.io/${REPO,,}/marble-env-${TOOLCHAIN}"
           short_sha="${SHA::12}"
           docker buildx build \
             --platform linux/amd64 \
+            --provenance=false \
+            --cache-from "type=gha,scope=marble-env-${TOOLCHAIN}" \
+            --cache-to "type=gha,mode=max,scope=marble-env-${TOOLCHAIN}" \
             --file docker/Dockerfile.marble-env \
             --build-arg "TOOLCHAIN=${TOOLCHAIN}" \
+            --build-arg "ANYKERNEL3_REF=${ANYKERNEL3_REF}" \
+            --build-arg "ORAS_VERSION=${ORAS_VERSION}" \
+            --build-arg "ORAS_URL=${ORAS_URL}" \
+            --build-arg "ORAS_SHA256=${ORAS_SHA256}" \
+            --build-arg "LLVM_22_1_8_URL=${LLVM_22_1_8_URL}" \
+            --build-arg "LLVM_22_1_8_SHA256=${LLVM_22_1_8_SHA256}" \
+            --build-arg "ANDROID_CLANG_REPO=${ANDROID_CLANG_REPO}" \
+            --build-arg "ANDROID_CLANG_REF=${ANDROID_CLANG_REF}" \
+            --build-arg "ANDROID_CLANG_REF_COMMIT=${ANDROID_CLANG_REF_COMMIT}" \
+            --build-arg "ANDROID_CLANG_VERSION=${ANDROID_CLANG_VERSION}" \
             --label "org.opencontainers.image.source=${SOURCE_URL}" \
             --tag "${image}:latest" \
             --tag "${image}:${short_sha}" \

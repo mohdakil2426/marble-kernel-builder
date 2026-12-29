@@ -114,8 +114,23 @@ on:
         description: Enable ccache
         type: boolean
         default: true
+      cache_backend:
+        description: "Object cache backend (ghcr-oras = recommended, gha = legacy Actions cache)"
+        type: choice
+        default: ghcr-oras
+        options:
+          - ghcr-oras
+          - gha
+      ccache_compress:
+        description: "Enable ccache internal compression (off = faster with outer zstd)"
+        type: boolean
+        default: false
       create_draft_release:
         description: Create a draft GitHub release when the build succeeds
+        type: boolean
+        default: false
+      allow_in_tree_ksu_conflicts:
+        description: "Allow external managers on sources marked in_tree_ksu (e.g. pa-gr-vauxite)"
         type: boolean
         default: false
 
@@ -124,7 +139,7 @@ permissions:
 
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.build_scope }}-${{ inputs.build_source_all }}-${{ inputs.build_source_melt }}-${{ inputs.build_source_lineageos_branch }}-${{ inputs.build_source_evolution_x }}-${{ inputs.build_source_aosp_pablo_branch }}-${{ inputs.build_source_pa_gr_branch }}-${{ inputs.build_none }}-${{ inputs.build_kernelsu }}-${{ inputs.build_kernelsu_next }}-${{ inputs.build_sukisu_nova }}-${{ inputs.build_bakasu }}
+    ${{ github.workflow }}-${{ github.ref }}-${{ inputs.toolchain }}-${{ inputs.lto }}-${{ inputs.enable_susfs }}-${{ inputs.susfs_version }}-${{ inputs.susfs_ref }}-${{ inputs.source_ref }}-${{ inputs.build_scope }}-${{ inputs.enable_ccache }}-${{ inputs.cache_backend }}-${{ inputs.ccache_compress }}-${{ inputs.create_draft_release }}-${{ inputs.allow_in_tree_ksu_conflicts }}-${{ inputs.build_source_all }}-${{ inputs.build_source_melt }}-${{ inputs.build_source_lineageos_branch }}-${{ inputs.build_source_evolution_x }}-${{ inputs.build_source_aosp_pablo_branch }}-${{ inputs.build_source_pa_gr_branch }}-${{ inputs.build_none }}-${{ inputs.build_kernelsu }}-${{ inputs.build_kernelsu_next }}-${{ inputs.build_sukisu_nova }}-${{ inputs.build_bakasu }}
   cancel-in-progress: false
 
 jobs:
@@ -135,10 +150,17 @@ jobs:
     permissions:
       contents: read
     outputs:
-      matrix: ${{ steps.gen.outputs.matrix }}
-      seed_matrix: ${{ steps.gen.outputs.seed_matrix }}
-      fanout_matrix: ${{ steps.gen.outputs.fanout_matrix }}
-      has_fanout: ${{ steps.gen.outputs.has_fanout }}
+      seed_melt_matrix: ${{ steps.gen.outputs.seed_melt_matrix }}
+      has_seed_melt: ${{ steps.gen.outputs.has_seed_melt }}
+      fanout_melt_matrix: ${{ steps.gen.outputs.fanout_melt_matrix }}
+      has_fanout_melt: ${{ steps.gen.outputs.has_fanout_melt }}
+      seed_los_matrix: ${{ steps.gen.outputs.seed_los_matrix }}
+      has_seed_los: ${{ steps.gen.outputs.has_seed_los }}
+      fanout_los_matrix: ${{ steps.gen.outputs.fanout_los_matrix }}
+      has_fanout_los: ${{ steps.gen.outputs.has_fanout_los }}
+      total_jobs: ${{ steps.gen.outputs.total_jobs }}
+      prefetched_refs_json: ${{ steps.refs.outputs.prefetched_refs_json }}
+      susfs_bundle_artifact: ${{ steps.refs.outputs.susfs_bundle_ready == 'true' && format('marble-susfs-bundle-r{0}', github.run_number) || '' }}
     steps:
       - name: Checkout builder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -175,80 +197,176 @@ jobs:
           BUILD_SUKISU_NOVA: ${{ inputs.build_sukisu_nova }}
           BUILD_BAKASU: ${{ inputs.build_bakasu }}
           ENABLE_SUSFS: ${{ inputs.enable_susfs }}
+          ALLOW_IN_TREE_KSU_CONFLICTS: ${{ inputs.allow_in_tree_ksu_conflicts }}
         run: |
           matrix="$(bash scripts/generate-build-matrix.sh)"
           echo "Generated matrix: ${matrix}"
-  seed:
-    name: "[seed] ${{ matrix.label }}"
+
+      - name: Resolve shared refs & SUSFS bundle
+        id: refs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UNIQUE_MANAGERS: ${{ steps.gen.outputs.unique_managers }}
+          HAS_SUSFS: ${{ steps.gen.outputs.has_susfs }}
+          SUSFS_VERSION: ${{ inputs.susfs_version }}
+          SUSFS_KERNEL_BRANCH: gki-android12-5.10
+          SUSFS_REF: ${{ inputs.susfs_ref }}
+          SUSFS_EXPECTED_VERSION: ""
+          OUT_JSON: ${{ runner.temp }}/prefetched-refs.json
+          SUSFS_BUNDLE_OUT: ${{ runner.temp }}/susfs4ksu-bundle.tar.gz
+        run: bash scripts/resolve-shared-refs.sh
+
+      - name: Upload shared SUSFS bundle
+        if: ${{ steps.refs.outputs.susfs_bundle_ready == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: marble-susfs-bundle-r${{ github.run_number }}
+          overwrite: true
+          path: ${{ runner.temp }}/susfs4ksu-bundle.tar.gz
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  # Note: Caller lanes grant packages: write solely as the permission ceiling required
+  # because build-core.yml declares jobs.save-cache with packages: write.
+  # jobs.build itself only receives contents: read + packages: read, and jobs.save-cache
+  # only runs on seed lanes with cache_backend == 'ghcr-oras'.
+  seed-melt:
+    name: "[seed:melt] ${{ matrix.label }}"
     needs: setup
+    if: ${{ needs.setup.outputs.has_seed_melt == 'true' }}
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.setup.outputs.seed_matrix) }}
+      matrix: ${{ fromJSON(needs.setup.outputs.seed_melt_matrix) }}
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+      packages: write
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
       source_ref: ${{ inputs.source_ref }}
       manager: ${{ matrix.manager }}
-      manager_ref: ""
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
-      susfs_kernel_branch: gki-android12-5.10
       susfs_ref: ${{ inputs.susfs_ref }}
-      susfs_expected_version: ""
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}
       lto: ${{ inputs.lto }}
       enable_ccache: ${{ inputs.enable_ccache }}
+      cache_backend: ${{ inputs.cache_backend }}
+      ccache_compress: ${{ inputs.ccache_compress }}
+      allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
+      prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
+      susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
       cache_mode: seed
       artifact_label: ${{ matrix.label }}
-      run_policy_tests: false
       publish_step_summary: false
 
-  fanout:
+  fanout-melt:
     name: "${{ matrix.label }}"
-    needs: [setup, seed]
-    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout == 'true' }}
+    needs: [setup, seed-melt]
+    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout_melt == 'true' && needs.seed-melt.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.fanout_melt_matrix) }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-core.yml
+    with:
+      kernel_source: ${{ matrix.kernel_source }}
+      source_ref: ${{ inputs.source_ref }}
+      manager: ${{ matrix.manager }}
+      enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
+      susfs_version: ${{ inputs.susfs_version }}
+      susfs_ref: ${{ inputs.susfs_ref }}
+      build_scope: ${{ inputs.build_scope }}
+      toolchain: ${{ inputs.toolchain }}
+      lto: ${{ inputs.lto }}
+      enable_ccache: ${{ inputs.enable_ccache }}
+      cache_backend: ${{ inputs.cache_backend }}
+      ccache_compress: ${{ inputs.ccache_compress }}
+      allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
+      prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
+      susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      cache_mode: restore-only
+      artifact_label: ${{ matrix.label }}
+      publish_step_summary: false
+
+  seed-los:
+    name: "[seed:los] ${{ matrix.label }}"
+    needs: setup
+    if: ${{ needs.setup.outputs.has_seed_los == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.setup.outputs.seed_los_matrix) }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-core.yml
+    with:
+      kernel_source: ${{ matrix.kernel_source }}
+      source_ref: ${{ inputs.source_ref }}
+      manager: ${{ matrix.manager }}
+      enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
+      susfs_version: ${{ inputs.susfs_version }}
+      susfs_ref: ${{ inputs.susfs_ref }}
+      build_scope: ${{ inputs.build_scope }}
+      toolchain: ${{ inputs.toolchain }}
+      lto: ${{ inputs.lto }}
+      enable_ccache: ${{ inputs.enable_ccache }}
+      cache_backend: ${{ inputs.cache_backend }}
+      ccache_compress: ${{ inputs.ccache_compress }}
+      allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
+      prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
+      susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
+      cache_mode: seed
+      artifact_label: ${{ matrix.label }}
+      publish_step_summary: false
+
+  fanout-los:
+    name: "${{ matrix.label }}"
+    needs: [setup, seed-los]
+    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout_los == 'true' && needs.seed-los.result != 'skipped' }}
     strategy:
       fail-fast: false
       max-parallel: 16
-      matrix: ${{ fromJSON(needs.setup.outputs.fanout_matrix) }}
+      matrix: ${{ fromJSON(needs.setup.outputs.fanout_los_matrix) }}
     permissions:
       contents: read
-      id-token: write
-      attestations: write
+      packages: write
     uses: ./.github/workflows/build-core.yml
     with:
       kernel_source: ${{ matrix.kernel_source }}
       source_ref: ${{ inputs.source_ref }}
       manager: ${{ matrix.manager }}
-      manager_ref: ""
       enable_susfs: ${{ fromJSON(matrix.enable_susfs) }}
       susfs_version: ${{ inputs.susfs_version }}
-      susfs_kernel_branch: gki-android12-5.10
       susfs_ref: ${{ inputs.susfs_ref }}
-      susfs_expected_version: ""
       build_scope: ${{ inputs.build_scope }}
       toolchain: ${{ inputs.toolchain }}
       lto: ${{ inputs.lto }}
       enable_ccache: ${{ inputs.enable_ccache }}
+      cache_backend: ${{ inputs.cache_backend }}
+      ccache_compress: ${{ inputs.ccache_compress }}
+      allow_in_tree_ksu_conflicts: ${{ inputs.allow_in_tree_ksu_conflicts }}
+      prefetched_refs_json: ${{ needs.setup.outputs.prefetched_refs_json }}
+      susfs_bundle_artifact: ${{ fromJSON(matrix.enable_susfs) && needs.setup.outputs.susfs_bundle_artifact || '' }}
       cache_mode: restore-only
       artifact_label: ${{ matrix.label }}
-      run_policy_tests: false
       publish_step_summary: false
 
-  aggregate-summary:
-    name: Generate combined matrix summary
-    needs: [setup, seed, fanout]
-    if: ${{ always() && needs.setup.result == 'success' && (needs.seed.result != 'skipped' || needs.fanout.result != 'skipped') && !cancelled() }}
+  finalize:
+    name: Summarize & attest matrix artifacts
+    needs: [setup, seed-melt, fanout-melt, seed-los, fanout-los]
+    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && (needs.seed-melt.result != 'skipped' || needs.seed-los.result != 'skipped') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     permissions:
       contents: read
       actions: read
+      id-token: write
+      attestations: write
     steps:
       - name: Checkout builder
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,6 +374,7 @@ jobs:
           persist-credentials: false
 
       - name: Download matrix flash artifacts
+        continue-on-error: true
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: marble-flash-*-r${{ github.run_number }}
@@ -263,26 +382,54 @@ jobs:
           merge-multiple: false
 
       - name: Generate combined matrix summary
+        id: summary
         env:
           BUILD_SCOPE: ${{ inputs.build_scope }}
           MATRIX_ARTIFACTS_DIR: matrix-artifacts
           MATRIX_SUMMARY: matrix-summary.md
+          EXPECTED_JOBS: ${{ needs.setup.outputs.total_jobs }}
+          ALLOW_EMPTY: "true"
         run: |
+          mkdir -p matrix-artifacts
           bash scripts/generate-matrix-summary.sh
-          cat matrix-summary.md >> "$GITHUB_STEP_SUMMARY"
+          if [[ -s matrix-summary.md ]]; then
+            cat matrix-summary.md >> "$GITHUB_STEP_SUMMARY"
+            echo "has_summary=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::matrix-summary.md was not generated or is empty"
+            echo "has_summary=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload combined summary
+        if: ${{ steps.summary.outputs.has_summary == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: marble-matrix-summary-r${{ github.run_number }}
+          overwrite: true
           path: matrix-summary.md
           retention-days: 30
           if-no-files-found: error
 
+      - name: Check for flashable ZIPs
+        id: check-zips
+        run: |
+          if find matrix-artifacts -mindepth 2 -maxdepth 2 -type f -name '*.zip' -print -quit | grep -q .; then
+            echo "has_zips=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_zips=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Attest flashable artifacts
+        if: ${{ steps.check-zips.outputs.has_zips == 'true' }}
+        continue-on-error: false
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: matrix-artifacts/*/*.zip
+
   release:
     name: Create ZIP-only draft release
-    needs: [seed, fanout, aggregate-summary]
-    if: ${{ inputs.create_draft_release == true && needs.aggregate-summary.result == 'success' && (needs.seed.result == 'success' || needs.seed.result == 'skipped') && (needs.fanout.result == 'success' || needs.fanout.result == 'skipped') }}
+    needs: [seed-melt, fanout-melt, seed-los, fanout-los, finalize]
+    if: ${{ inputs.create_draft_release == true && needs.finalize.result == 'success' && (needs.seed-melt.result == 'success' || needs.seed-melt.result == 'skipped') && (needs.fanout-melt.result == 'success' || needs.fanout-melt.result == 'skipped') && (needs.seed-los.result == 'success' || needs.seed-los.result == 'skipped') && (needs.fanout-los.result == 'success' || needs.fanout-los.result == 'skipped') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

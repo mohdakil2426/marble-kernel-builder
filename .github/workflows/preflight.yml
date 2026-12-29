@@ -69,6 +69,54 @@ jobs:
       - name: Run actionlint
         run: actionlint
 
+      - name: Validate embedded Python syntax in workflows
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import ast
+          import pathlib
+          import re
+          import sys
+          import textwrap
+
+          start_re = re.compile(r"python3\b[^\n]*<<-?\s*['\"]?PY['\"]?\s*$")
+          end_re = re.compile(r"^\s*PY\s*$")
+          checked = 0
+          failed = 0
+
+          for wf in sorted(pathlib.Path(".github/workflows").glob("*.yml")):
+              lines = wf.read_text(encoding="utf-8").splitlines()
+              i = 0
+              while i < len(lines):
+                  if start_re.search(lines[i]):
+                      start_line = i + 1
+                      i += 1
+                      body = []
+                      while i < len(lines) and not end_re.match(lines[i]):
+                          body.append(lines[i])
+                          i += 1
+                      if i >= len(lines):
+                          print(f"::error file={wf},line={start_line}::Unterminated python3 heredoc", file=sys.stderr)
+                          failed += 1
+                          break
+                      source = textwrap.dedent("\n".join(body))
+                      checked += 1
+                      try:
+                          ast.parse(source, filename=f"{wf}:{start_line}")
+                      except SyntaxError as exc:
+                          err_line = start_line + (exc.lineno or 1)
+                          print(f"::error file={wf},line={err_line}::Python syntax error: {exc.msg}", file=sys.stderr)
+                          failed += 1
+                  i += 1
+
+          if checked == 0:
+              print("No embedded python3 heredocs found in .github/workflows/*.yml")
+          else:
+              print(f"Validated syntax of {checked} embedded python3 heredoc(s)")
+          if failed:
+              sys.exit(1)
+          PY
+
       - name: Run policy tests
         run: |
           set -euo pipefail

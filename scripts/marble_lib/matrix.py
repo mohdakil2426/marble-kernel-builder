@@ -16,7 +16,6 @@ from .common import (
     DEFAULT_KERNEL_SOURCE_ENV,
     DEFAULT_MANAGERS_JSON,
     DEFAULT_SOURCES_JSON,
-    RE_REF,
     RE_REPO,
     RE_SUSFS_VER,
     REQUIRED_SUSFS_KERNEL_BRANCH,
@@ -25,6 +24,7 @@ from .common import (
     die,
     emit_error,
     emit_warning,
+    is_valid_git_ref,
     load_env,
     load_json,
     manager_supports_susfs,
@@ -69,6 +69,8 @@ def resolve_source(*, quiet: bool = False) -> dict[str, str]:
     resolved_ref = source_ref_override or default_ref
     if not resolved_ref:
         die(f"kernel_source {kernel_source} has no default_ref and SOURCE_REF is empty")
+    if not is_valid_git_ref(resolved_ref):
+        die(f"SOURCE_REF contains invalid characters or git ref sequence: {resolved_ref!r}")
 
     if defconfig_mode == "single":
         if not defconfig:
@@ -147,10 +149,17 @@ def cmd_resolve_source(_args: argparse.Namespace) -> int:
 
 def cmd_resolve_toolchain(_args: argparse.Namespace) -> int:
     env_file = Path(os.environ.get("KERNEL_SOURCE_ENV_FILE") or DEFAULT_KERNEL_SOURCE_ENV)
-    if os.environ.get("KERNEL_SOURCE") or not env_file.is_file():
+    req_source = os.environ.get("KERNEL_SOURCE", "")
+    req_ref = os.environ.get("SOURCE_REF", "")
+    ks_env: dict[str, str] = {}
+    if env_file.is_file():
+        existing = load_env(env_file)
+        if existing and (not req_source or existing.get("KERNEL_SOURCE") == req_source) and (
+            not req_ref or existing.get("SOURCE_REF") == req_ref
+        ):
+            ks_env = existing
+    if not ks_env:
         ks_env = resolve_source(quiet=True)
-    else:
-        ks_env = load_env(env_file)
 
     toolchain = os.environ.get("TOOLCHAIN", "")
     if not toolchain or toolchain == "auto":
@@ -197,6 +206,17 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
             emit_error(f"Unsupported kernel_source: {kernel_source}")
             print(f"Allowed: {allowed}", file=sys.stderr)
             return 1
+        if bool(sources[kernel_source].get("in_tree_ksu")) and manager != "none":
+            if os.environ.get("ALLOW_IN_TREE_KSU_CONFLICTS", "false") == "true":
+                emit_warning(
+                    f"{kernel_source} includes in-tree KernelSU; proceeding with external manager {manager} "
+                    "because ALLOW_IN_TREE_KSU_CONFLICTS=true."
+                )
+            else:
+                die(
+                    f"{kernel_source} includes in-tree KernelSU and conflicts with external manager '{manager}'. "
+                    "Choose manager 'none' or set ALLOW_IN_TREE_KSU_CONFLICTS=true to force."
+                )
 
     if enable_susfs not in ("true", "false"):
         die(f"ENABLE_SUSFS must be true or false, got {enable_susfs}")
@@ -217,7 +237,7 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
     if not source_repo or not RE_REPO.match(source_repo):
         die(f"SOURCE_REPO must look like owner/repo, got {source_repo}")
 
-    if not source_ref or not RE_REF.match(source_ref):
+    if not source_ref or not is_valid_git_ref(source_ref):
         die(f"SOURCE_REF contains invalid characters: {source_ref}")
 
     if enable_susfs == "true" and manager == "none":
@@ -248,7 +268,7 @@ def cmd_validate_inputs(_args: argparse.Namespace) -> int:
             )
         if susfs_version == "custom" and not susfs_ref:
             die("custom SUSFS_VERSION requires SUSFS_REF as branch/tag/commit")
-        if susfs_ref and not RE_REF.match(susfs_ref):
+        if susfs_ref and not is_valid_git_ref(susfs_ref):
             die(f"SUSFS_REF contains invalid characters: {susfs_ref}")
         if susfs_version in ("v2.2.0", "v2.1.0") and manager in (
             "bakasu",
@@ -351,15 +371,23 @@ def cmd_matrix(args: argparse.Namespace) -> int:
         die("No managers selected. Enable at least one build_* manager checkbox.")
 
     enable_susfs = os.environ.get("ENABLE_SUSFS", "false") == "true"
+    allow_in_tree_conflicts = os.environ.get("ALLOW_IN_TREE_KSU_CONFLICTS", "false") == "true"
     include: list[dict[str, str]] = []
     grouped: dict[str, list[dict[str, str]]] = {}
 
     for source in selected_sources:
         if source not in kernel_sources:
             die(f"Unknown kernel_source preset: {source}")
+        source_has_in_tree_ksu = bool(kernel_sources[source].get("in_tree_ksu"))
         for manager in selected_managers:
             if manager not in managers:
                 die(f"Unknown manager preset: {manager}")
+            if source_has_in_tree_ksu and manager != "none" and not allow_in_tree_conflicts:
+                emit_warning(
+                    f"{source} includes in-tree KernelSU; skipping external manager {manager}. "
+                    "Set ALLOW_IN_TREE_KSU_CONFLICTS=true to force."
+                )
+                continue
             can_susfs = manager_supports_susfs(managers, manager)
             manager_susfs = enable_susfs and can_susfs
             if enable_susfs and not can_susfs:
@@ -377,6 +405,9 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             include.append(item)
             grouped.setdefault(source, []).append(item)
 
+    if not include:
+        die("No compatible (source, manager) pairs remain after skipping in-tree KernelSU conflicts.")
+
     seed_include: list[dict[str, str]] = []
     fanout_include: list[dict[str, str]] = []
     for items in grouped.values():
@@ -389,10 +420,35 @@ def cmd_matrix(args: argparse.Namespace) -> int:
                 item["cache_mode"] = "restore-only"
                 fanout_include.append(item)
 
+    def _is_melt(item: dict[str, str]) -> bool:
+        source = item["kernel_source"]
+        rom_family = str(kernel_sources[source].get("rom_family") or "").strip().lower()
+        if rom_family in ("melt", "hyperos"):
+            return True
+        if rom_family == "los":
+            return False
+        die(
+            f"Unknown rom_family '{rom_family}' for kernel_source '{source}' "
+            "(expected hyperos, melt, or los)"
+        )
+        return False
+
+    seed_melt = [it for it in seed_include if _is_melt(it)]
+    seed_los = [it for it in seed_include if not _is_melt(it)]
+    fanout_melt = [it for it in fanout_include if _is_melt(it)]
+    fanout_los = [it for it in fanout_include if not _is_melt(it)]
+
     matrix_json = json.dumps({"include": include}, separators=(",", ":"))
     seed_json = json.dumps({"include": seed_include}, separators=(",", ":"))
     fanout_json = json.dumps({"include": fanout_include}, separators=(",", ":"))
+    seed_melt_json = json.dumps({"include": seed_melt}, separators=(",", ":"))
+    fanout_melt_json = json.dumps({"include": fanout_melt}, separators=(",", ":"))
+    seed_los_json = json.dumps({"include": seed_los}, separators=(",", ":"))
+    fanout_los_json = json.dumps({"include": fanout_los}, separators=(",", ":"))
+
     has_fanout = "true" if fanout_include else "false"
+    has_susfs = "true" if any(it["enable_susfs"] == "true" for it in include) else "false"
+    unique_managers = ",".join(sorted({it["manager"] for it in include if it["manager"] != "none"}))
 
     append_github_kv(
         "GITHUB_OUTPUT",
@@ -401,6 +457,17 @@ def cmd_matrix(args: argparse.Namespace) -> int:
             "seed_matrix": seed_json,
             "fanout_matrix": fanout_json,
             "has_fanout": has_fanout,
+            "seed_melt_matrix": seed_melt_json,
+            "has_seed_melt": "true" if seed_melt else "false",
+            "fanout_melt_matrix": fanout_melt_json,
+            "has_fanout_melt": "true" if fanout_melt else "false",
+            "seed_los_matrix": seed_los_json,
+            "has_seed_los": "true" if seed_los else "false",
+            "fanout_los_matrix": fanout_los_json,
+            "has_fanout_los": "true" if fanout_los else "false",
+            "has_susfs": has_susfs,
+            "unique_managers": unique_managers,
+            "total_jobs": str(len(include)),
         },
         require_exists=False,
     )

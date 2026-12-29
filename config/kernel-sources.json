@@ -148,6 +148,7 @@
       "vendor/debugfs.config"
     ],
     "recommended_toolchain": "llvm-22.1.8",
+    "in_tree_ksu": true,
     "notes": "pa-gr SM8450 marble kernel branch vauxite (5.10.245, includes in-tree KernelSU — smoke-test manager apply). Prefer pa-gr-calcite unless a ROM specifically needs vauxite. GKI fragments + llvm-22.1.8. Optional source_patches for Clang 22 KVM clidr.",
     "source_patches": {
       "enabled": true,

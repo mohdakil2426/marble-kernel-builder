@@ -32,8 +32,11 @@ from .common import (
 def cmd_build_summary(_args: argparse.Namespace) -> int:
     marble_env = load_env(DEFAULT_MARBLE_ENV)
     managers = load_managers_optional()
-    release_dir = Path(os.environ.get("KERNEL_DIR") or "kernel-source") / (
-        marble_env.get("RELEASE_DIR") or "release"
+    release_dir_name = os.environ.get("RELEASE_DIR") or marble_env.get("RELEASE_DIR") or "release"
+    release_dir = (
+        Path(release_dir_name)
+        if Path(release_dir_name).is_absolute()
+        else Path(os.environ.get("KERNEL_DIR") or "kernel-source") / release_dir_name
     )
     zip_env_path = release_dir / "zip-name.env"
     if not zip_env_path.is_file() or (
@@ -84,6 +87,8 @@ def cmd_build_summary(_args: argparse.Namespace) -> int:
     toolchain_id = info.get("toolchain", "")
     ccache_hit = info.get("ccache_hit", "")
     thinlto_cache_hit = info.get("thinlto_cache_hit", "")
+    cache_backend = info.get("cache_backend", "")
+    cache_restore_tier = info.get("cache_restore_tier", "")
     package_family = info.get("package_family", "")
     quality_label = info.get("quality_label") or quality_label_for(kernel_source_id or "melt", rom_family)
 
@@ -196,6 +201,8 @@ def cmd_build_summary(_args: argparse.Namespace) -> int:
             ccache_hit or "unknown",
             thinlto_cache_hit or "n/a",
             release_dir / "ccache-stats.txt",
+            cache_backend=cache_backend,
+            cache_restore_tier=cache_restore_tier,
         )
     )
     lines.extend(["---", ""])

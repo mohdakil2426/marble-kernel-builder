@@ -11,34 +11,41 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     rsync time unzip zip zstd ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
+ARG LLVM_22_1_8_URL=https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-22.1.8-x86_64.tar.xz
+ARG LLVM_22_1_8_SHA256=8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0
+ARG ANDROID_CLANG_REPO=https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86
+ARG ANDROID_CLANG_REF=master-kernel-build-2021
+ARG ANDROID_CLANG_REF_COMMIT=6e3223f76384455acde43affde3df0ea9df66c0d
+ARG ANDROID_CLANG_VERSION=clang-r416183b
+
 RUN case "${TOOLCHAIN}" in \
       llvm-22.1.8) \
-        url="https://mirrors.edge.kernel.org/pub/tools/llvm/files/llvm-22.1.8-x86_64.tar.xz"; \
-        sha256="8d5d1e52a06e1c10e457fd36489047053ac451ddad9c88017b0d0fc6b8e5d4c0"; \
+        : "${LLVM_22_1_8_URL:?missing LLVM_22_1_8_URL}"; \
+        : "${LLVM_22_1_8_SHA256:?missing LLVM_22_1_8_SHA256}"; \
         archive="/tmp/llvm-22.1.8-x86_64.tar.xz"; \
-        curl --fail --location --retry 3 --retry-delay 10 --output "${archive}" "${url}"; \
-        echo "${sha256}  ${archive}" | sha256sum -c -; \
+        curl --fail --location --retry 3 --retry-delay 10 --output "${archive}" "${LLVM_22_1_8_URL}"; \
+        echo "${LLVM_22_1_8_SHA256}  ${archive}" | sha256sum -c -; \
         rm -rf /opt/marble-toolchain; \
         mkdir -p /opt/marble-toolchain; \
         tar -xJf "${archive}" -C /opt/marble-toolchain --strip-components=1; \
         rm -f "${archive}"; \
         ;; \
       android-r416183b) \
-        repo="https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86"; \
-        ref="master-kernel-build-2021"; \
-        expected_commit="6e3223f76384455acde43affde3df0ea9df66c0d"; \
-        version="clang-r416183b"; \
+        : "${ANDROID_CLANG_REPO:?missing ANDROID_CLANG_REPO}"; \
+        : "${ANDROID_CLANG_REF:?missing ANDROID_CLANG_REF}"; \
+        : "${ANDROID_CLANG_REF_COMMIT:?missing ANDROID_CLANG_REF_COMMIT}"; \
+        : "${ANDROID_CLANG_VERSION:?missing ANDROID_CLANG_VERSION}"; \
         tmp_repo="/tmp/android-clang-repo"; \
-        git clone --filter=blob:none --no-checkout --depth=1 --branch "${ref}" "${repo}" "${tmp_repo}"; \
+        git clone --filter=blob:none --no-checkout --depth=1 --branch "${ANDROID_CLANG_REF}" "${ANDROID_CLANG_REPO}" "${tmp_repo}"; \
         actual_commit="$(git -C "${tmp_repo}" rev-parse HEAD)"; \
-        if [[ "${actual_commit}" != "${expected_commit}" ]]; then \
-          echo "Android Clang ref moved: expected ${expected_commit}, got ${actual_commit}" >&2; \
+        if [[ "${actual_commit}" != "${ANDROID_CLANG_REF_COMMIT}" ]]; then \
+          echo "Android Clang ref moved: expected ${ANDROID_CLANG_REF_COMMIT}, got ${actual_commit}" >&2; \
           exit 1; \
         fi; \
-        git -C "${tmp_repo}" sparse-checkout set "${version}"; \
+        git -C "${tmp_repo}" sparse-checkout set "${ANDROID_CLANG_VERSION}"; \
         git -C "${tmp_repo}" checkout -q --detach "${actual_commit}"; \
         rm -rf /opt/marble-toolchain; \
-        mv "${tmp_repo}/${version}" /opt/marble-toolchain; \
+        mv "${tmp_repo}/${ANDROID_CLANG_VERSION}" /opt/marble-toolchain; \
         rm -rf "${tmp_repo}"; \
         ;; \
       *) \
@@ -50,5 +57,33 @@ RUN case "${TOOLCHAIN}" in \
 ENV PATH="/opt/marble-toolchain/bin:${PATH}"
 
 RUN clang --version && ld.lld --version
+
+ARG ANYKERNEL3_REF=dca9dc370838d919d56c1f59ec78b27a14a72c68
+ARG ORAS_VERSION=1.5.0
+ARG ORAS_URL=https://github.com/oras-project/oras/releases/download/v1.5.0/oras_1.5.0_linux_amd64.tar.gz
+ARG ORAS_SHA256=a3f9600ede822fa0eacc1160cb27243c1253f62cf2ddada7bebe203c551e6bb6
+
+COPY scripts/install-oras.sh /tmp/install-oras.sh
+RUN : "${ORAS_VERSION:?missing ORAS_VERSION}"; \
+    : "${ORAS_URL:?missing ORAS_URL}"; \
+    : "${ORAS_SHA256:?missing ORAS_SHA256}"; \
+    ORAS_VERSION="${ORAS_VERSION}" \
+      ORAS_URL="${ORAS_URL}" \
+      ORAS_SHA256="${ORAS_SHA256}" \
+      ORAS_INSTALL_DIR=/usr/local/bin \
+      bash /tmp/install-oras.sh; \
+    rm -f /tmp/install-oras.sh; \
+    oras version
+
+RUN : "${ANYKERNEL3_REF:?missing ANYKERNEL3_REF}"; \
+    rm -rf /opt/marble-anykernel3; \
+    git init -q /opt/marble-anykernel3; \
+    git -C /opt/marble-anykernel3 remote add origin https://github.com/osm0sis/AnyKernel3.git; \
+    git -C /opt/marble-anykernel3 fetch --depth=1 origin "${ANYKERNEL3_REF}"; \
+    git -C /opt/marble-anykernel3 checkout -q --detach FETCH_HEAD; \
+    test "$(git -C /opt/marble-anykernel3 rev-parse HEAD)" = "${ANYKERNEL3_REF}"; \
+    git config --system --add safe.directory /opt/marble-anykernel3
+
+ENV ANYKERNEL3_DIR=/opt/marble-anykernel3
 
 WORKDIR /workspace

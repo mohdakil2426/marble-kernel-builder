@@ -48,7 +48,7 @@ MANAGER_METADATA_KEYS = (
 )
 
 RE_REPO = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
-RE_REF = re.compile(r"^[A-Za-z0-9._/-]+$")
+RE_REF = re.compile(r"^(?!-)[A-Za-z0-9._/-]+$")
 RE_SUSFS_VER = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
 RE_ZIP_NAME = re.compile(r"^[A-Za-z0-9._-]+\.zip$")
 RE_ARTIFACT_SCOPE = re.compile(r"-(image-only|full)-r[0-9]+$")
@@ -180,15 +180,21 @@ def short_commit(value: str) -> str:
     return value[:7]
 
 
+def is_valid_git_ref(ref: str) -> bool:
+    """Validate a git ref string against empty values, newlines, leading '-', and invalid sequences."""
+    if not ref or "\n" in ref or "\r" in ref:
+        return False
+    if ".." in ref or "//" in ref or "@{" in ref or ref.startswith("/") or ref.endswith("/") or ref.endswith(".lock"):
+        return False
+    return bool(RE_REF.match(ref))
+
+
 def badge_encode(value: str) -> str:
     return value.replace(" ", "_").replace("#", "%23").replace("-", "--")
 
 
-def format_size(path: str | Path) -> str:
-    file_path = Path(path)
-    if not file_path.is_file():
-        return "—"
-    size = float(file_path.stat().st_size)
+def format_byte_size(num_bytes: int | float) -> str:
+    size = float(num_bytes)
     if size < 1024:
         return f"{int(size)}B"
     for unit in ("K", "M", "G", "T"):
@@ -196,6 +202,13 @@ def format_size(path: str | Path) -> str:
         if size < 1024.0 or unit == "T":
             return f"{size:.1f}{unit}" if size < 10 else f"{size:.0f}{unit}"
     return f"{size:.0f}T"
+
+
+def format_size(path: str | Path) -> str:
+    file_path = Path(path)
+    if not file_path.is_file():
+        return "—"
+    return format_byte_size(file_path.stat().st_size)
 
 
 def sha256_file(path: str | Path) -> str:
@@ -290,11 +303,29 @@ def format_ccache_hits(stats_file: Path | None) -> str:
     return "see ccache-stats.txt"
 
 
-def emit_cache_section(ccache_hit: str, thinlto_hit: str, stats_file: Path | None) -> list[str]:
+def emit_cache_section(
+    ccache_hit: str,
+    thinlto_hit: str,
+    stats_file: Path | None,
+    *,
+    cache_backend: str = "",
+    cache_restore_tier: str = "",
+) -> list[str]:
     stats_text = (
         stats_file.read_text(encoding="utf-8", errors="replace").rstrip("\n")
         if stats_file and stats_file.is_file()
         else "(ccache-stats.txt not available)"
+    )
+    rows = [
+        f"| 🗄️ **Cache backend** | `{cache_backend or 'unknown'}` |",
+    ]
+    if cache_restore_tier:
+        rows.append(f"| 🎯 **Restore tier** | `{cache_restore_tier}` |")
+    rows.extend(
+        [
+            f"| 📦 **ccache hit** | `{ccache_hit or 'unknown'}` |",
+            f"| 🧵 **ThinLTO hit** | `{thinlto_hit or 'n/a'}` |",
+        ]
     )
     return [
         SUMMARY_CACHE_START,
@@ -304,8 +335,7 @@ def emit_cache_section(ccache_hit: str, thinlto_hit: str, stats_file: Path | Non
         "",
         "| | |",
         "|:---|:---|",
-        f"| 📦 **Actions ccache hit** | `{ccache_hit or 'unknown'}` |",
-        f"| 🧵 **Actions ThinLTO hit** | `{thinlto_hit or 'n/a'}` |",
+        *rows,
         "",
         "### ccache -s",
         "",
@@ -399,6 +429,8 @@ def read_artifact_info(artifact_dir: Path) -> dict[str, str]:
     overlay("thinlto_cache_hit", cache.get("thinlto_cache_hit"))
     overlay("thinlto_cache_files", cache.get("thinlto_cache_files"))
     overlay("thinlto_cache_bytes", cache.get("thinlto_cache_bytes"))
+    overlay("cache_backend", cache.get("backend"))
+    overlay("cache_restore_tier", cache.get("restore_tier"))
 
     overlay("lto", bld.get("lto"))
     overlay("toolchain", bld.get("toolchain"))
@@ -433,4 +465,5 @@ def read_artifact_info(artifact_dir: Path) -> dict[str, str]:
 
     art = data.get("artifact") or {}
     overlay("anykernel3_commit", art.get("anykernel3_commit"))
+    overlay("zip_size_bytes", art.get("zip_size_bytes"))
     return info
