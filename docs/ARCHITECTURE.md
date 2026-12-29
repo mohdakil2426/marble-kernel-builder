@@ -278,7 +278,7 @@ There is **no** separate single-build dispatch. One manager or many managers bot
 |-----|--------|------|
 | `setup` | `ubuntu-24.04` | Fast policy subset + `resolve-shared-refs.sh` + `marble-susfs-bundle-r{run}` (`susfs4ksu-bundle.tar.gz`, 1-day retention) + `marble.py matrix` → exposes per-family `seed_melt_matrix`/`fanout_melt_matrix`/`seed_los_matrix`/`fanout_los_matrix`, `has_*`, `total_jobs`, `prefetched_refs_json`, and `susfs_bundle_artifact` |
 | `seed-melt` / `seed-los` | Reusable `build-core` | Per-family seed jobs (first SUSFS-enabled manager if present, else `none`, else first manager) with `cache_mode=seed`; warms ccache + ThinLTO (including SUSFS-patched files when enabled); triggers isolated `save-cache` on `ghcr-oras` |
-| `fanout-melt` / `fanout-los` | Reusable `build-core` | Remaining managers per family with `cache_mode=restore-only`, `fail-fast: false` (`fanout-melt` requires `needs.seed-melt.result == 'success'`; `fanout-los` checks `needs.seed-los.result != 'skipped'`, `max-parallel: 16`) |
+| `fanout-melt` / `fanout-los` | Reusable `build-core` | Remaining managers per family with `cache_mode=restore-only`, `fail-fast: false` (both check `needs.seed-*.result != 'skipped'`, `max-parallel: 16` on `fanout-los`) |
 | `finalize` | `ubuntu-24.04` | Downloads `marble-flash-*-r{run}` once (`continue-on-error: true`), runs `generate-matrix-summary.sh` with `EXPECTED_JOBS` & `ALLOW_EMPTY=true`, guards summary upload with `has_summary == 'true'`, and runs batched `actions/attest` on `matrix-artifacts/*/*.zip` (37→1 VM) |
 | `release` | `ubuntu-24.04` | Conditional draft release; `contents: write` only here |
 

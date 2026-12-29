@@ -922,8 +922,8 @@ grep -Eq '^      total_jobs:' <<<"${setup_outputs}" || {
 }
 
 fanout_melt_job="$(awk '/^  fanout-melt:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"
-grep -Fq "needs.seed-melt.result == 'success'" <<<"${fanout_melt_job}" || {
-  echo "FAIL: fanout-melt must require needs.seed-melt.result == 'success'" >&2
+grep -Fq "needs.seed-melt.result != 'skipped'" <<<"${fanout_melt_job}" || {
+  echo "FAIL: fanout-melt must check needs.seed-melt.result != 'skipped'" >&2
   exit 1
 }
 fanout_los_job="$(awk '/^  fanout-los:/{f=1; next} f && /^  [a-zA-Z0-9_-]+:/{exit} f' "${matrix}")"

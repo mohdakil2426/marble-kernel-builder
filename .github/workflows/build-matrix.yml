@@ -365,7 +365,7 @@ jobs:
   fanout-melt:
     name: "${{ matrix.label }}"
     needs: [setup, fetch-companions, seed-melt]
-    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout_melt == 'true' && needs.seed-melt.result == 'success' && (needs.fetch-companions.result == 'success' || needs.fetch-companions.result == 'skipped') }}
+    if: ${{ always() && needs.setup.result == 'success' && !cancelled() && needs.setup.outputs.has_fanout_melt == 'true' && needs.seed-melt.result != 'skipped' && (needs.fetch-companions.result == 'success' || needs.fetch-companions.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.setup.outputs.fanout_melt_matrix) }}
